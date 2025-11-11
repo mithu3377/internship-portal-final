@@ -36,11 +36,16 @@ builder.Services.AddDbContext<InternshipPortalContext>(options =>
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
+// Enable CORS - must be before other middleware
+app.UseCors("AllowReactNative");
+
 // Enable Swagger in all environments for easier access
 app.UseSwagger();
-app.UseSwaggerUI();
-
-app.UseCors("AllowReactNative");
+app.UseSwaggerUI(c =>
+{
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "Internship Portal API V1");
+    c.RoutePrefix = "swagger";
+});
 
 app.UseAuthorization();
 

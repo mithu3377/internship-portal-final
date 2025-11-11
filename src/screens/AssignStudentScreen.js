@@ -26,18 +26,50 @@ const AssignStudentScreen = () => {
     loadData();
   }, []);
 
+  // Reload students when company selection changes
+  useEffect(() => {
+    if (companies.length > 0) { // Only reload after companies are loaded
+      if (selectedCompanyId) {
+        loadStudentsForCompany(selectedCompanyId);
+      } else {
+        loadAllAvailableStudents();
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCompanyId]);
+
   const loadData = async () => {
     try {
       setLoading(true);
-      // Load ALL students then filter on client to ensure correctness
-      const studentsApi = await apiService.getStudents();
       // Load all companies
       const allCompanies = await apiService.getCompanies();
+      setCompanies(allCompanies || []);
       
-      console.log('AssignStudentScreen: Loaded students:', studentsApi);
-      console.log('AssignStudentScreen: Loaded companies:', allCompanies);
+      // Load students based on company selection
+      if (selectedCompanyId) {
+        await loadStudentsForCompany(selectedCompanyId);
+      } else {
+        await loadAllAvailableStudents();
+      }
+    } catch (error) {
+      console.error('AssignStudentScreen: Error loading data:', error);
+      Alert.alert('Error', 'Failed to load data. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadStudentsForCompany = async (companyId) => {
+    try {
+      setLoading(true);
+      console.log('AssignStudentScreen: Loading students for company:', companyId);
       
-      // Normalize and filter on the client to be robust across backends
+      // Load students filtered by company interest
+      const studentsApi = await apiService.getAvailableStudentsByCompany(parseInt(companyId));
+      
+      console.log('AssignStudentScreen: Loaded students for company:', studentsApi);
+      
+      // Normalize student data
       const normalized = (studentsApi || []).map(s => ({
         studentID: s.studentID ?? s.StudentID,
         userID: s.userID ?? s.UserID,
@@ -45,28 +77,51 @@ const AssignStudentScreen = () => {
         regNo: s.regNo ?? s.RegNo,
         technology: s.technology ?? s.Technology,
         hasShownInterest: s.hasShownInterest ?? s.HasShownInterest ?? (s.internshipStatus ?? s.InternshipStatus) === 1,
+        interestCompanyID: s.interestCompanyID ?? s.InterestCompanyID ?? null,
         assignedCompanyID: s.assignedCompanyID ?? s.AssignedCompanyID ?? null,
         internshipStatus: s.internshipStatus ?? s.InternshipStatus,
         certificateStatus: s.certificateStatus ?? s.CertificateStatus,
       }));
 
-      // Only students who showed interest (regardless of current assignment status)
-      const interestedAndUnassigned = normalized.filter(s =>
-        (s.hasShownInterest === true || s.internshipStatus === 1) &&
-        s.studentID
-      );
-
-      // Ensure uniqueness by studentID to avoid duplicates
-      const uniqueById = Object.values(interestedAndUnassigned.reduce((acc, s) => {
-        acc[s.studentID] = acc[s.studentID] || s;
-        return acc;
-      }, {}));
-
-      setStudents(uniqueById);
-      setCompanies(allCompanies || []);
+      setStudents(normalized);
     } catch (error) {
-      console.error('AssignStudentScreen: Error loading data:', error);
-      Alert.alert('Error', 'Failed to load data. Please try again.');
+      console.error('AssignStudentScreen: Error loading students for company:', error);
+      Alert.alert('Error', 'Failed to load students for this company. Please try again.');
+      setStudents([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadAllAvailableStudents = async () => {
+    try {
+      setLoading(true);
+      console.log('AssignStudentScreen: Loading all available students');
+      
+      // Load all available students (no company filter)
+      const studentsApi = await apiService.getAvailableStudents();
+      
+      console.log('AssignStudentScreen: Loaded all available students:', studentsApi);
+      
+      // Normalize student data
+      const normalized = (studentsApi || []).map(s => ({
+        studentID: s.studentID ?? s.StudentID,
+        userID: s.userID ?? s.UserID,
+        name: s.name ?? s.Name,
+        regNo: s.regNo ?? s.RegNo,
+        technology: s.technology ?? s.Technology,
+        hasShownInterest: s.hasShownInterest ?? s.HasShownInterest ?? (s.internshipStatus ?? s.InternshipStatus) === 1,
+        interestCompanyID: s.interestCompanyID ?? s.InterestCompanyID ?? null,
+        assignedCompanyID: s.assignedCompanyID ?? s.AssignedCompanyID ?? null,
+        internshipStatus: s.internshipStatus ?? s.InternshipStatus,
+        certificateStatus: s.certificateStatus ?? s.CertificateStatus,
+      }));
+
+      setStudents(normalized);
+    } catch (error) {
+      console.error('AssignStudentScreen: Error loading all available students:', error);
+      Alert.alert('Error', 'Failed to load students. Please try again.');
+      setStudents([]);
     } finally {
       setLoading(false);
     }
@@ -79,16 +134,22 @@ const AssignStudentScreen = () => {
     }
 
     try {
-      // Find the selected company
-      const company = companies.find(c => c.companyID === parseInt(selectedCompanyId));
+      // Find the selected company - handle both camelCase and PascalCase
+      const companyId = parseInt(selectedCompanyId);
+      const company = companies.find(c => 
+        (c.companyID ?? c.CompanyID) === companyId
+      );
       
       if (!company) {
         Alert.alert('Error', 'Company not found');
         return;
       }
 
-      // Check if company has available slots
-      if (company.currentInternships >= company.maxInternships) {
+      // Check if company has available slots - handle both camelCase and PascalCase
+      const currentInternships = company.currentInternships ?? company.CurrentInternships ?? 0;
+      const maxInternships = company.maxInternships ?? company.MaxInternships ?? 0;
+      
+      if (currentInternships >= maxInternships) {
         Alert.alert('Error', 'Company has no available slots');
         return;
       }
@@ -99,10 +160,10 @@ const AssignStudentScreen = () => {
       endDate.setMonth(now.getMonth() + 3); // 3 months internship
       
       const assignmentData = {
-        StudentID: student.studentID || student.StudentID,
-        CompanyID: company.companyID,
-        StudentName: student.name || student.Name,
-        CompanyName: company.name,
+        StudentID: student.studentID ?? student.StudentID,
+        CompanyID: company.companyID ?? company.CompanyID,
+        StudentName: student.name ?? student.Name,
+        CompanyName: company.name ?? company.Name,
         AssignedDate: now.toISOString(),
         StartDate: now.toISOString(),
         EndDate: endDate.toISOString(),
@@ -121,36 +182,148 @@ const AssignStudentScreen = () => {
         RegNo: student.regNo || student.RegNo,
         Technology: student.technology || student.Technology,
         HasShownInterest: true,
-        AssignedCompanyID: company.companyID,
-        AssignedCompanyName: company.name,
+        AssignedCompanyID: company.companyID ?? company.CompanyID,
+        AssignedCompanyName: company.name ?? company.Name,
         InternshipStatus: 2, // Assigned
         CertificateStatus: student.certificateStatus || student.CertificateStatus || 1,
       };
       await apiService.updateStudent(student.studentID || student.StudentID, updatedStudent);
 
       // Update company - increment current internships
+      const companyIdForUpdate = company.companyID ?? company.CompanyID;
       const updatedCompany = {
-        CompanyID: company.companyID,
-        Name: company.name,
-        Area: company.area,
-        Technologies: company.technologies,
-        MaxInternships: company.maxInternships || company.MaxInternships,
-        CurrentInternships: company.currentInternships + 1,
-        ManagerID: company.managerID || company.ManagerID,
-        IsActive: company.isActive !== undefined ? company.isActive : true,
+        CompanyID: companyIdForUpdate,
+        Name: company.name ?? company.Name,
+        Area: company.area ?? company.Area,
+        Technologies: company.technologies ?? company.Technologies,
+        MaxInternships: company.maxInternships ?? company.MaxInternships,
+        CurrentInternships: currentInternships + 1,
+        ManagerID: company.managerID ?? company.ManagerID,
+        IsActive: company.isActive ?? company.IsActive ?? true,
       };
-      await apiService.updateCompany(company.companyID, updatedCompany);
+      await apiService.updateCompany(companyIdForUpdate, updatedCompany);
+
+      // Remove assigned student from list immediately
+      setStudents(prevStudents => 
+        prevStudents.filter(s => 
+          (s.studentID || s.StudentID) !== (student.studentID || student.StudentID)
+        )
+      );
+
+      // Update companies list - remove company if it's now full
+      const newCurrentInternships = currentInternships + 1;
+      const companyIdForState = company.companyID ?? company.CompanyID;
+      
+      if (newCurrentInternships >= maxInternships) {
+        // Company is now full, remove it from list
+        setCompanies(prevCompanies =>
+          prevCompanies.filter(c => 
+            (c.companyID ?? c.CompanyID) !== companyIdForState
+          )
+        );
+        // Reset selection if the selected company is now full
+        if (selectedCompanyId === companyIdForState.toString()) {
+          setSelectedCompanyId('');
+        }
+      } else {
+        // Update company's current internships count in state
+        setCompanies(prevCompanies =>
+          prevCompanies.map(c => {
+            const cId = c.companyID ?? c.CompanyID;
+            if (cId === companyIdForState) {
+              return { ...c, currentInternships: newCurrentInternships };
+            }
+            return c;
+          })
+        );
+      }
 
       Alert.alert('Success', 'Student assigned successfully!', [
-        { text: 'OK', onPress: loadData }
+        { text: 'OK' }
       ]);
 
-      // Reset selection
-      setSelectedCompanyId('');
+      // Reset selection if company is still available
+      if (newCurrentInternships < maxInternships) {
+        // Reload students for the selected company after assignment
+        if (selectedCompanyId) {
+          await loadStudentsForCompany(selectedCompanyId);
+        } else {
+          await loadAllAvailableStudents();
+        }
+      } else {
+        // Company is full, clear selection and reload all students
+        setSelectedCompanyId('');
+        await loadAllAvailableStudents();
+      }
     } catch (error) {
       console.error('AssignStudentScreen: Error assigning student:', error);
       Alert.alert('Error', 'Failed to assign student. Please try again.');
     }
+  };
+
+  const handleReject = async (student) => {
+    if (!selectedCompanyId) {
+      Alert.alert('Error', 'Please select a company first');
+      return;
+    }
+
+    Alert.alert(
+      'Reject Student',
+      `Are you sure you want to reject ${student.name || student.Name}?`,
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel'
+        },
+        {
+          text: 'Reject',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              // Update student - mark as rejected for this company
+              // Set InternshipStatus to 0 (Not Assigned) and clear interest
+              const updatedStudent = {
+                StudentID: student.studentID || student.StudentID,
+                UserID: student.userID || student.UserID,
+                Name: student.name || student.Name,
+                RegNo: student.regNo || student.RegNo,
+                Technology: student.technology || student.Technology,
+                HasShownInterest: false, // Clear interest
+                InterestCompanyID: null, // Clear interest in this company
+                InterestShownDate: null,
+                InternshipStatus: 0, // Not Assigned
+                AssignedCompanyID: null,
+                AssignedCompanyName: null,
+                CertificateStatus: student.certificateStatus || student.CertificateStatus || 1,
+              };
+              
+              await apiService.updateStudent(student.studentID || student.StudentID, updatedStudent);
+
+              // Remove rejected student from list immediately
+              setStudents(prevStudents => 
+                prevStudents.filter(s => 
+                  (s.studentID || s.StudentID) !== (student.studentID || student.StudentID)
+                )
+              );
+
+              Alert.alert('Success', 'Student rejected successfully!', [
+                { text: 'OK' }
+              ]);
+
+              // Reload students for the selected company after rejection
+              if (selectedCompanyId) {
+                await loadStudentsForCompany(selectedCompanyId);
+              } else {
+                await loadAllAvailableStudents();
+              }
+            } catch (error) {
+              console.error('AssignStudentScreen: Error rejecting student:', error);
+              Alert.alert('Error', 'Failed to reject student. Please try again.');
+            }
+          }
+        }
+      ]
+    );
   };
 
   // `students` already filtered and normalized above
@@ -159,9 +332,13 @@ const AssignStudentScreen = () => {
   console.log('AssignStudentScreen: Total students from API:', students.length);
   console.log('AssignStudentScreen: Students with interest data:', studentsWithInterest);
   
-  const availableCompanies = companies.filter(company => 
-    company.isActive && company.currentInternships < company.maxInternships
-  );
+  // Filter companies with available slots - handle both camelCase and PascalCase
+  const availableCompanies = companies.filter(company => {
+    const isActive = company.isActive ?? company.IsActive ?? true;
+    const currentInternships = company.currentInternships ?? company.CurrentInternships ?? 0;
+    const maxInternships = company.maxInternships ?? company.MaxInternships ?? 0;
+    return isActive && currentInternships < maxInternships;
+  });
 
   const filteredStudents = studentsWithInterest.filter(student =>
     (student.regNo || student.RegNo || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -208,35 +385,41 @@ const AssignStudentScreen = () => {
       <View style={styles.companySelectionContainer}>
         <Text style={styles.sectionTitle}>Select Company for Assignment</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.companyScrollView}>
-          {availableCompanies.map((company) => (
-            <TouchableOpacity
-              key={company.companyID}
-              style={[
-                styles.companyCard,
-                selectedCompanyId === company.companyID.toString() && styles.selectedCompanyCard
-              ]}
-              onPress={() => setSelectedCompanyId(company.companyID.toString())}
-            >
-              <Text style={[
-                styles.companyName,
-                selectedCompanyId === company.companyID.toString() && styles.selectedCompanyName
-              ]}>
-                {company.name}
-              </Text>
-              <Text style={[
-                styles.companyArea,
-                selectedCompanyId === company.companyID.toString() && styles.selectedCompanyArea
-              ]}>
-                {company.area}
-              </Text>
-              <Text style={[
-                styles.companySlots,
-                selectedCompanyId === company.companyID.toString() && styles.selectedCompanySlots
-              ]}>
-                {company.maxInternships - company.currentInternships}/{company.maxInternships} slots
-              </Text>
-            </TouchableOpacity>
-          ))}
+          {availableCompanies.map((company) => {
+            const companyId = company.companyID ?? company.CompanyID;
+            const companyIdStr = companyId?.toString() ?? '';
+            const isSelected = selectedCompanyId === companyIdStr;
+            
+            return (
+              <TouchableOpacity
+                key={companyId}
+                style={[
+                  styles.companyCard,
+                  isSelected && styles.selectedCompanyCard
+                ]}
+                onPress={() => setSelectedCompanyId(companyIdStr)}
+              >
+                <Text style={[
+                  styles.companyName,
+                  isSelected && styles.selectedCompanyName
+                ]}>
+                  {company.name ?? company.Name}
+                </Text>
+                <Text style={[
+                  styles.companyArea,
+                  isSelected && styles.selectedCompanyArea
+                ]}>
+                  {company.area ?? company.Area}
+                </Text>
+                <Text style={[
+                  styles.companySlots,
+                  isSelected && styles.selectedCompanySlots
+                ]}>
+                  {(company.maxInternships ?? company.MaxInternships ?? 0) - (company.currentInternships ?? company.CurrentInternships ?? 0)}/{(company.maxInternships ?? company.MaxInternships ?? 0)} slots
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       </View>
 
@@ -244,8 +427,16 @@ const AssignStudentScreen = () => {
       <ScrollView style={styles.listContainer}>
         {filteredStudents.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>No students with interest</Text>
-            <Text style={styles.emptySubtext}>Students need to show interest first</Text>
+            <Text style={styles.emptyText}>
+              {selectedCompanyId 
+                ? 'No students interested in this company' 
+                : 'No students with interest'}
+            </Text>
+            <Text style={styles.emptySubtext}>
+              {selectedCompanyId 
+                ? 'Select a different company or wait for students to show interest' 
+                : 'Students need to show interest first'}
+            </Text>
           </View>
         ) : (
           filteredStudents.map((student) => (
@@ -255,21 +446,38 @@ const AssignStudentScreen = () => {
                 <Text style={styles.aridNumber}>{student.regNo || student.RegNo}</Text>
                 <Text style={styles.technology}>{student.technology || student.Technology}</Text>
               </View>
-              <TouchableOpacity
-                style={[
-                  styles.assignButton,
-                  !selectedCompanyId && styles.disabledButton
-                ]}
-                onPress={() => handleAssign(student)}
-                disabled={!selectedCompanyId}
-              >
-                <Text style={[
-                  styles.assignButtonText,
-                  !selectedCompanyId && styles.disabledButtonText
-                ]}>
-                  Assign
-                </Text>
-              </TouchableOpacity>
+              <View style={styles.buttonContainer}>
+                <TouchableOpacity
+                  style={[
+                    styles.rejectButton,
+                    !selectedCompanyId && styles.disabledButton
+                  ]}
+                  onPress={() => handleReject(student)}
+                  disabled={!selectedCompanyId}
+                >
+                  <Text style={[
+                    styles.rejectButtonText,
+                    !selectedCompanyId && styles.disabledButtonText
+                  ]}>
+                    Reject
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.assignButton,
+                    !selectedCompanyId && styles.disabledButton
+                  ]}
+                  onPress={() => handleAssign(student)}
+                  disabled={!selectedCompanyId}
+                >
+                  <Text style={[
+                    styles.assignButtonText,
+                    !selectedCompanyId && styles.disabledButtonText
+                  ]}>
+                    Assign
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ))
         )}
@@ -381,6 +589,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#FFFFFF',
     opacity: 0.9,
+  },
+  buttonContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  rejectButton: {
+    backgroundColor: '#FF4444',
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    marginRight: 10,
+  },
+  rejectButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: 'bold',
   },
   assignButton: {
     backgroundColor: '#FFFFFF',

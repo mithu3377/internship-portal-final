@@ -16,10 +16,12 @@ export const NavigationProvider = ({
 }) => {
   const [currentScreen, setCurrentScreen] = useState(initialScreen);
   const [screenHistory, setScreenHistory] = useState([initialScreen]);
+  const [screenParams, setScreenParams] = useState({});
 
-  const navigate = (screen) => {
+  const navigate = (screen, params = {}) => {
     setCurrentScreen(screen);
     setScreenHistory(prev => [...prev, screen]);
+    setScreenParams(prev => ({ ...prev, [screen]: params }));
   };
 
   const goBack = () => {
@@ -32,11 +34,17 @@ export const NavigationProvider = ({
     }
   };
 
+  const getParams = (screen = currentScreen) => {
+    return screenParams[screen] || {};
+  };
+
   const value = {
     currentScreen,
     navigate,
     goBack,
     screenHistory,
+    getParams,
+    screenParams,
   };
 
   return (

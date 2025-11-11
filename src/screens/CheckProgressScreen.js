@@ -18,19 +18,27 @@ const CheckProgressScreen = () => {
   const [managerCompany, setManagerCompany] = useState(null);
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
-  const { navigate } = useNavigation();
+  const { navigate, currentScreen } = useNavigation();
 
   useEffect(() => {
     loadManagerData();
-  }, []);
+  }, [user?.UserID, user?.userID, user?.id, currentScreen]); // Reload when screen becomes active or user changes
 
   const loadManagerData = async () => {
     try {
       setLoading(true);
-      console.log('CheckProgressScreen: Loading manager data for user ID:', user?.id);
+      // Get the correct UserID - handle both PascalCase and camelCase
+      const userId = user?.UserID ?? user?.userID ?? user?.id;
+      console.log('CheckProgressScreen: Loading manager data for user ID:', userId);
+      
+      if (!userId) {
+        console.warn('CheckProgressScreen: No UserID found');
+        setLoading(false);
+        return;
+      }
       
       // Load manager's companies
-      const companies = await apiService.getCompaniesByManager(user?.id || 0);
+      const companies = await apiService.getCompaniesByManager(userId);
       console.log('CheckProgressScreen: Companies found:', companies);
       
       if (companies && companies.length > 0) {
@@ -39,9 +47,26 @@ const CheckProgressScreen = () => {
         console.log('CheckProgressScreen: Using company:', firstCompany);
         
         // Load active interns for this company
-        const interns = await apiService.getAssignmentsByCompany(firstCompany.companyID || firstCompany.CompanyID);
+        const companyId = firstCompany.companyID ?? firstCompany.CompanyID;
+        const interns = await apiService.getAssignmentsByCompany(companyId);
         console.log('CheckProgressScreen: Assignments loaded:', interns);
-        setAssignments(interns || []);
+        
+        // Normalize assignments to handle both camelCase and PascalCase
+        const normalizedAssignments = (interns || []).map(a => ({
+          assignmentID: a.assignmentID ?? a.AssignmentID,
+          studentID: a.studentID ?? a.StudentID,
+          companyID: a.companyID ?? a.CompanyID,
+          studentName: a.studentName ?? a.StudentName,
+          companyName: a.companyName ?? a.CompanyName,
+          status: a.status ?? a.Status ?? 1,
+          progress: a.progress ?? a.Progress ?? 0,
+          assignedDate: a.assignedDate ?? a.AssignedDate,
+          startDate: a.startDate ?? a.StartDate,
+          endDate: a.endDate ?? a.EndDate,
+          certificateIssued: a.certificateIssued ?? a.CertificateIssued ?? false,
+        }));
+        
+        setAssignments(normalizedAssignments);
       } else {
         console.log('CheckProgressScreen: No companies found for manager');
         setAssignments([]);
@@ -54,13 +79,16 @@ const CheckProgressScreen = () => {
     }
   };
 
-  const activeAssignments = assignments.filter(assignment => 
-    assignment.status === 1 || assignment.status === 2
-  );
+  // Filter active assignments (status 1 = Assigned, 2 = In Progress)
+  const activeAssignments = assignments.filter(assignment => {
+    const status = assignment.status ?? 0;
+    return status === 1 || status === 2;
+  });
 
-  const filteredAssignments = activeAssignments.filter(assignment =>
-    assignment.studentName && assignment.studentName.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredAssignments = activeAssignments.filter(assignment => {
+    const studentName = assignment.studentName ?? '';
+    return studentName && studentName.toLowerCase().includes(searchQuery.toLowerCase());
+  });
 
   const getProgressColor = (progress) => {
     if (progress === 100) return '#4CAF50'; // Green for completed
@@ -124,19 +152,33 @@ const CheckProgressScreen = () => {
             <Text style={styles.emptySubtext}>No students are currently assigned to your company</Text>
           </View>
         ) : (
-          filteredAssignments.map((assignment) => (
-            <View key={assignment.assignmentID} style={styles.internCard}>
-              <View style={styles.cardContent}>
-                <Text style={styles.internName}>{assignment.studentName}</Text>
-                <Text style={styles.projectName}>{managerCompany?.area || 'Internship'}</Text>
-                <Text style={styles.technology}>Status: {assignment.status === 1 ? 'Assigned' : assignment.status === 2 ? 'In Progress' : 'Completed'}</Text>
+          filteredAssignments.map((assignment) => {
+            const progress = assignment.progress ?? 0;
+            const status = assignment.status ?? 0;
+            const studentName = assignment.studentName ?? 'Unknown';
+            const companyArea = managerCompany?.area ?? managerCompany?.Area ?? 'Internship';
+            
+            return (
+              <View key={assignment.assignmentID ?? assignment.AssignmentID} style={styles.internCard}>
+                <View style={styles.cardContent}>
+                  <Text style={styles.internName}>{studentName}</Text>
+                  <Text style={styles.projectName}>{companyArea}</Text>
+                  <Text style={styles.technology}>
+                    Status: {status === 1 ? 'Assigned' : status === 2 ? 'In Progress' : status === 3 ? 'Completed' : 'Unknown'}
+                  </Text>
+                  {assignment.certificateIssued && (
+                    <View style={styles.certificateBadge}>
+                      <Text style={styles.certificateBadgeText}>🎓 Certificate Issued</Text>
+                    </View>
+                  )}
+                </View>
+                <View style={styles.progressContainer}>
+                  {renderProgressCircle(progress)}
+                  <Text style={styles.progressText}>{progress}%</Text>
+                </View>
               </View>
-              <View style={styles.progressContainer}>
-                {renderProgressCircle(assignment.progress || 0)}
-                <Text style={styles.progressText}>{assignment.progress || 0}%</Text>
-              </View>
-            </View>
-          ))
+            );
+          })
         )}
       </ScrollView>
     </View>
@@ -276,6 +318,19 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     marginTop: 4,
     textAlign: 'center',
+  },
+  certificateBadge: {
+    marginTop: 8,
+    backgroundColor: '#4CAF50',
+    borderRadius: 12,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    alignSelf: 'flex-start',
+  },
+  certificateBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: 'bold',
   },
   emptyContainer: {
     alignItems: 'center',

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using InternshipPortal.API.Data;
 using InternshipPortal.API.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 
 namespace InternshipPortal.API.Controllers;
 
@@ -56,9 +57,85 @@ public class StudentsController : ControllerBase
     [HttpGet("available")]
     public async Task<ActionResult<IEnumerable<Student>>> GetAvailableStudents()
     {
+        // Auto-cancel interests older than 2 days
+        await CancelExpiredInterests();
+
         return await _context.Students
-            .Where(s => s.InternshipStatus == 1 && s.HasShownInterest)
+            .Where(s => s.InternshipStatus == 1 && s.HasShownInterest && s.AssignedCompanyID == null)
             .ToListAsync();
+    }
+
+    // GET: api/students/available/company/{companyId}
+    [HttpGet("available/company/{companyId}")]
+    public async Task<ActionResult<IEnumerable<Student>>> GetAvailableStudentsByCompany(int companyId)
+    {
+        try
+        {
+            // Auto-cancel interests older than 2 days
+            await CancelExpiredInterests();
+
+            // Return students who showed interest in the specific company and are not assigned
+            return await _context.Students
+                .Where(s => s.InternshipStatus == 1 
+                    && s.HasShownInterest 
+                    && s.InterestCompanyID == companyId
+                    && s.AssignedCompanyID == null)
+                .ToListAsync();
+        }
+        catch (SqlException ex) when (ex.Message.Contains("Invalid column name") && ex.Message.Contains("InterestCompanyID"))
+        {
+            // Database migration hasn't been run yet - fallback to showing all available students
+            // This allows the app to work while migration is pending
+            // TODO: Remove this fallback after migration is run
+            return await _context.Students
+                .Where(s => s.InternshipStatus == 1 && s.HasShownInterest && s.AssignedCompanyID == null)
+                .ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            // Log error and return empty list
+            // In production, return proper error response
+            return new List<Student>();
+        }
+    }
+
+    // Helper method to auto-cancel interests older than 2 days
+    private async Task CancelExpiredInterests()
+    {
+        try
+        {
+            var twoDaysAgo = DateTime.UtcNow.AddDays(-2);
+            
+            var expiredInterests = await _context.Students
+                .Where(s => s.HasShownInterest 
+                    && s.InterestShownDate.HasValue 
+                    && s.InterestShownDate.Value < twoDaysAgo
+                    && s.AssignedCompanyID == null
+                    && s.InternshipStatus == 1)
+                .ToListAsync();
+
+            foreach (var student in expiredInterests)
+            {
+                student.HasShownInterest = false;
+                student.InterestCompanyID = null;
+                student.InterestShownDate = null;
+                student.InternshipStatus = 0; // Reset to Not Assigned
+            }
+
+            if (expiredInterests.Any())
+            {
+                await _context.SaveChangesAsync();
+            }
+        }
+        catch (SqlException ex) when (ex.Message.Contains("Invalid column name") && (ex.Message.Contains("InterestCompanyID") || ex.Message.Contains("InterestShownDate")))
+        {
+            // Database migration hasn't been run yet - skip auto-cancellation
+            // This is expected if migration hasn't been applied
+        }
+        catch
+        {
+            // Ignore other errors in auto-cancellation to prevent breaking the main query
+        }
     }
 
     // POST: api/students

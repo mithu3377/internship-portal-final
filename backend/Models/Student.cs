@@ -8,6 +8,8 @@ public class Student
     public string RegNo { get; set; } = string.Empty;
     public string? Technology { get; set; }
     public bool HasShownInterest { get; set; } = false;
+    public int? InterestCompanyID { get; set; } // Which company the student is interested in
+    public DateTime? InterestShownDate { get; set; } // When the student showed interest
     public int? AssignedCompanyID { get; set; }
     public string? AssignedCompanyName { get; set; }
     public int InternshipStatus { get; set; } = 0; // 0=Not Assigned, 1=Shown Interest, 2=Assigned

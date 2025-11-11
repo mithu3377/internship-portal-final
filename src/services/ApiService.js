@@ -206,6 +206,10 @@ class ApiService {
     return this.apiCall('/students/available');
   }
 
+  async getAvailableStudentsByCompany(companyId) {
+    return this.apiCall(`/students/available/company/${companyId}`);
+  }
+
   // Assignment API calls
   async getAssignments() {
     return this.apiCall('/assignments');

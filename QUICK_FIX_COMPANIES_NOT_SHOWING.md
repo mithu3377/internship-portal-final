@@ -91,3 +91,18 @@ Open the React Native console to see:
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

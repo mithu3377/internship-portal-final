@@ -42,6 +42,13 @@ const AdminDashboard = () => {
         
         <TouchableOpacity 
           style={styles.actionButton}
+          onPress={() => navigate('StudentAssignmentStatusScreen')}
+        >
+          <Text style={styles.actionButtonText}>Student Assignment Status</Text>
+        </TouchableOpacity>
+        
+        <TouchableOpacity 
+          style={styles.actionButton}
           onPress={() => navigate('CertificatesScreen')}
         >
           <Text style={styles.actionButtonText}>Certificates</Text>

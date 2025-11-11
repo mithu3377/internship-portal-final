@@ -25,22 +25,63 @@ const CertificatesScreen = () => {
   const loadStudents = async () => {
     try {
       setLoading(true);
-      console.log('CertificatesScreen: Loading students with assignments...');
+      console.log('CertificatesScreen: Loading certificates from database...');
       
-      // Get all students
+      // Get all certificates from the database
+      const certificates = await apiService.getCertificates();
+      console.log('CertificatesScreen: Certificates found:', certificates.length);
+      
+      if (!certificates || certificates.length === 0) {
+        setStudents([]);
+        return;
+      }
+      
+      // Get all students to fetch RegNo and other details
       const allStudents = await apiService.getStudents();
       
-      // Filter students who are assigned (internshipStatus = 2)
-      const assignedStudents = allStudents.filter(student => 
-        (student.internshipStatus === 2 || student.InternshipStatus === 2) &&
-        (student.assignedCompanyID || student.AssignedCompanyID)
+      // Map certificates to students with their details
+      const certifiedStudents = certificates.map(cert => {
+        // Find the corresponding student record
+        const student = allStudents.find(s => 
+          (s.studentID || s.StudentID) === (cert.studentID || cert.StudentID)
+        );
+        
+        // Return student data with certificate info
+        return {
+          studentID: cert.studentID || cert.StudentID,
+          studentName: cert.studentName || cert.StudentName,
+          name: cert.studentName || cert.StudentName,
+          regNo: student?.regNo || student?.RegNo || '',
+          RegNo: student?.regNo || student?.RegNo || '',
+          technology: cert.skillsAcquired || cert.SkillsAcquired || student?.technology || student?.Technology || '',
+          Technology: cert.skillsAcquired || cert.SkillsAcquired || student?.technology || student?.Technology || '',
+          certificateStatus: 3, // Issued
+          CertificateStatus: 3,
+          certificateID: cert.certificateID || cert.CertificateID,
+          companyName: cert.companyName || cert.CompanyName,
+          issueDate: cert.issueDate || cert.IssueDate,
+          userID: student?.userID || student?.UserID,
+          assignedCompanyID: cert.companyID || cert.CompanyID,
+          AssignedCompanyID: cert.companyID || cert.CompanyID,
+        };
+      });
+      
+      // Remove duplicates by studentID (keep the most recent certificate)
+      const uniqueStudents = Object.values(
+        certifiedStudents.reduce((acc, student) => {
+          const studentId = student.studentID;
+          if (!acc[studentId] || new Date(student.issueDate) > new Date(acc[studentId].issueDate || 0)) {
+            acc[studentId] = student;
+          }
+          return acc;
+        }, {})
       );
       
-      console.log('CertificatesScreen: Assigned students found:', assignedStudents.length);
-      setStudents(assignedStudents);
+      console.log('CertificatesScreen: Certified students found:', uniqueStudents.length);
+      setStudents(uniqueStudents);
     } catch (error) {
-      console.error('CertificatesScreen: Error loading students:', error);
-      Alert.alert('Error', 'Failed to load students. Please try again.');
+      console.error('CertificatesScreen: Error loading certificates:', error);
+      Alert.alert('Error', 'Failed to load certified students. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -166,8 +207,8 @@ const CertificatesScreen = () => {
       <ScrollView style={styles.listContainer}>
         {filteredStudents.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>No assigned students</Text>
-            <Text style={styles.emptySubtext}>Students need to be assigned first</Text>
+            <Text style={styles.emptyText}>No certified students</Text>
+            <Text style={styles.emptySubtext}>Students will appear here once certificates are issued</Text>
           </View>
         ) : (
           filteredStudents.map((student) => (

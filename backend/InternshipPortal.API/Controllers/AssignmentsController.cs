@@ -59,7 +59,32 @@ public class AssignmentsController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<Assignment>> PostAssignment(Assignment assignment)
     {
+        // Check if company exists and has available slots
+        var company = await _context.Companies.FindAsync(assignment.CompanyID);
+        if (company == null)
+        {
+            return BadRequest(new { message = "Company not found" });
+        }
+
+        if (company.CurrentInternships >= company.MaxInternships)
+        {
+            return BadRequest(new { message = "Company has no available internship slots" });
+        }
+
         _context.Assignments.Add(assignment);
+        
+        // Increment company's current internships count
+        company.CurrentInternships += 1;
+        
+        // Update student record
+        var student = await _context.Students.FindAsync(assignment.StudentID);
+        if (student != null)
+        {
+            student.AssignedCompanyID = assignment.CompanyID;
+            student.AssignedCompanyName = assignment.CompanyName;
+            student.InternshipStatus = 2; // Assigned
+        }
+
         await _context.SaveChangesAsync();
 
         return CreatedAtAction(nameof(GetAssignment), new { id = assignment.AssignmentID }, assignment);
@@ -105,7 +130,26 @@ public class AssignmentsController : ControllerBase
             return NotFound();
         }
 
+        // Get company before deleting assignment
+        var company = await _context.Companies.FindAsync(assignment.CompanyID);
+        
+        // Update student record
+        var student = await _context.Students.FindAsync(assignment.StudentID);
+        if (student != null)
+        {
+            student.AssignedCompanyID = null;
+            student.AssignedCompanyName = null;
+            student.InternshipStatus = 0; // Not Assigned
+        }
+
         _context.Assignments.Remove(assignment);
+        
+        // Decrement company's current internships count
+        if (company != null && company.CurrentInternships > 0)
+        {
+            company.CurrentInternships -= 1;
+        }
+
         await _context.SaveChangesAsync();
 
         return NoContent();

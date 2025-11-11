@@ -23,13 +23,14 @@ const AddCompanyScreen = () => {
   const [maxInternships, setMaxInternships] = useState('');
   const [managerName, setManagerName] = useState('');
   const [managerEmail, setManagerEmail] = useState('');
+  const [managerPassword, setManagerPassword] = useState('');
   const [description, setDescription] = useState('');
 
   const handleAddCompany = async () => {
     if (isLoading) return;
 
-    if (!companyName || !area || !technologies || !maxInternships || !managerName || !managerEmail) {
-      Alert.alert('Error', 'Please fill in all required fields');
+    if (!companyName || !area || !technologies || !maxInternships || !managerName || !managerEmail || !managerPassword) {
+      Alert.alert('Error', 'Please fill in all required fields including manager password');
       return;
     }
 
@@ -49,6 +50,7 @@ const AddCompanyScreen = () => {
         maxInternships: internshipsCount,
         managerName,
         managerEmail,
+        hasPassword: !!managerPassword,
       });
 
       // Create company data object matching backend model
@@ -61,6 +63,7 @@ const AddCompanyScreen = () => {
         managerID: user?.id || 0,
         managerName: managerName,
         managerEmail: managerEmail,
+        managerPassword: managerPassword,
         isActive: true,
       };
 
@@ -83,6 +86,7 @@ const AddCompanyScreen = () => {
       setMaxInternships('');
       setManagerName('');
       setManagerEmail('');
+      setManagerPassword('');
       setDescription('');
     } catch (error) {
       console.error('AddCompany: Error creating company:', error);
@@ -182,6 +186,20 @@ const AddCompanyScreen = () => {
             value={managerEmail}
             onChangeText={setManagerEmail}
             keyboardType="email-address"
+            autoCapitalize="none"
+          />
+        </View>
+
+        {/* Manager Password */}
+        <View style={styles.inputGroup}>
+          <Text style={styles.label}>Manager Password *</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Password for manager login"
+            placeholderTextColor="#999"
+            value={managerPassword}
+            onChangeText={setManagerPassword}
+            secureTextEntry={true}
             autoCapitalize="none"
           />
         </View>

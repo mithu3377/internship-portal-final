@@ -16,10 +16,11 @@ import StudentDetailsScreen from '../screens/StudentDetailsScreen.js';
 import CheckProgressScreen from '../screens/CheckProgressScreen.js';
 import GenerateInternshipScreen from '../screens/GenerateInternshipScreen.js';
 import InternshipRequestScreen from '../screens/InternshipRequestScreen.js';
+import StudentAssignmentStatusScreen from '../screens/StudentAssignmentStatusScreen.js';
 
 const AppNavigator = () => {
   const { isAuthenticated, user } = useAuth();
-  const { currentScreen, navigate } = useNavigation();
+  const { currentScreen, navigate, getParams } = useNavigation();
 
   // If authenticated but on LoginScreen, navigate to appropriate dashboard
   useEffect(() => {
@@ -81,9 +82,11 @@ const AppNavigator = () => {
     case 'CheckProgressScreen':
       return <CheckProgressScreen />;
     case 'GenerateInternshipScreen':
-      return <GenerateInternshipScreen />;
+      return <GenerateInternshipScreen params={getParams('GenerateInternshipScreen')} />;
     case 'InternshipRequestScreen':
       return <InternshipRequestScreen />;
+    case 'StudentAssignmentStatusScreen':
+      return <StudentAssignmentStatusScreen />;
     default:
       // Fallback to role-based default screen
       if (user?.role === 'student') {
