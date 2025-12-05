@@ -40,6 +40,9 @@ const ManagerDashboard = () => {
       
       if (!userId) {
         console.warn('ManagerDashboard: No UserID found in user object:', user);
+        setAllCompanies([]);
+        setManagerCompany(null);
+        setActiveInterns([]);
         setLoading(false);
         return;
       }
@@ -48,13 +51,16 @@ const ManagerDashboard = () => {
       const companies = await apiService.getCompaniesByManager(userId);
       console.log('ManagerDashboard: Loaded companies:', companies?.length || 0);
       
-      if (companies && companies.length > 0) {
-        setAllCompanies(companies);
+      // Ensure companies is an array
+      const companiesArray = Array.isArray(companies) ? companies : [];
+      
+      if (companiesArray.length > 0) {
+        setAllCompanies(companiesArray);
         // Show the first company by default, but manager can switch
-        setManagerCompany(companies[0]);
+        setManagerCompany(companiesArray[0]);
         
         // Load active interns for the first company
-        await loadCompanyData(companies[0]);
+        await loadCompanyData(companiesArray[0]);
       } else {
         console.warn('ManagerDashboard: No companies found for manager');
         setAllCompanies([]);
@@ -63,6 +69,12 @@ const ManagerDashboard = () => {
       }
     } catch (error) {
       console.error('ManagerDashboard: Error loading data:', error);
+      // Show user-friendly error message
+      Alert.alert(
+        'Error',
+        error.message || 'Failed to load dashboard data. Please try again.',
+        [{ text: 'OK' }]
+      );
       setAllCompanies([]);
       setManagerCompany(null);
       setActiveInterns([]);
@@ -73,14 +85,30 @@ const ManagerDashboard = () => {
 
   const loadCompanyData = async (company) => {
     try {
-      const companyId = company.companyID || company.CompanyID;
+      if (!company) {
+        console.warn('ManagerDashboard: No company provided to loadCompanyData');
+        setActiveInterns([]);
+        return;
+      }
+      
+      const companyId = company.companyID || company.CompanyID || company.id;
+      if (!companyId) {
+        console.warn('ManagerDashboard: No company ID found:', company);
+        setActiveInterns([]);
+        return;
+      }
+      
       console.log('ManagerDashboard: Loading data for company ID:', companyId);
       const interns = await apiService.getAssignmentsByCompany(companyId);
-      setActiveInterns(interns || []);
-      console.log('ManagerDashboard: Loaded interns:', interns?.length || 0);
+      
+      // Ensure interns is an array
+      const internsArray = Array.isArray(interns) ? interns : [];
+      setActiveInterns(internsArray);
+      console.log('ManagerDashboard: Loaded interns:', internsArray.length);
     } catch (error) {
       console.error('ManagerDashboard: Error loading company data:', error);
       setActiveInterns([]);
+      // Don't show alert here as it might be called during initial load
     }
   };
 
@@ -169,16 +197,23 @@ const ManagerDashboard = () => {
           
           <TouchableOpacity 
             style={styles.actionButton}
-            onPress={() => navigate('CheckProgressScreen')}
+            onPress={() => navigate('CheckProgressScreen', { selectedCompany: managerCompany })}
           >
             <Text style={styles.actionButtonText}>Check Intern Progress</Text>
           </TouchableOpacity>
           
           <TouchableOpacity 
             style={styles.actionButton}
-            onPress={() => navigate('StudentDetailsScreen')}
+            onPress={() => navigate('StudentDetailsScreen', { selectedCompany: managerCompany })}
           >
             <Text style={styles.actionButtonText}>Add Progress / Certificate</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={styles.actionButton}
+            onPress={() => navigate('HistoricalStudentsScreen', { selectedCompany: managerCompany })}
+          >
+            <Text style={styles.actionButtonText}>View Past Interns</Text>
           </TouchableOpacity>
           
           <TouchableOpacity style={styles.logoutButton} onPress={logout}>

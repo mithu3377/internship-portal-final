@@ -1,18 +1,21 @@
-namespace InternshipPortal.API.Models;
+using System;
 
-public class Company
+namespace InternshipPortal.API.Models
 {
-    public int CompanyID { get; set; }
-    public int? UserID { get; set; }
-    public string Name { get; set; } = string.Empty;
-    public string? Area { get; set; }
-    public string? Technologies { get; set; }
-    public int MaxInternships { get; set; } = 0;
-    public int CurrentInternships { get; set; } = 0;
-    public int ManagerID { get; set; }
-    public string ManagerName { get; set; } = string.Empty;
-    public string ManagerEmail { get; set; } = string.Empty;
-    public bool IsActive { get; set; } = true;
-    public DateTime CreatedDate { get; set; } = DateTime.Now;
+    public class Company
+    {
+        public int CompanyID { get; set; }
+        public int? UserID { get; set; }
+        public string Name { get; set; }
+        public string Area { get; set; }
+        public string Technologies { get; set; }
+        public int MaxInternships { get; set; }
+        public int CurrentInternships { get; set; }
+        public int ManagerID { get; set; }
+        public string ManagerName { get; set; }
+        public string ManagerEmail { get; set; }
+        public bool IsActive { get; set; }
+        public DateTime CreatedDate { get; set; }
+    }
 }
 

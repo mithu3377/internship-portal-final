@@ -87,22 +87,30 @@ const InternshipRequestScreen = () => {
       // Get all companies
       const companies = await apiService.getCompanies();
       console.log('InternshipRequest: Companies loaded:', companies);
+      console.log('InternshipRequest: Companies type:', typeof companies);
+      console.log('InternshipRequest: Is array?', Array.isArray(companies));
+      
+      // Ensure companies is an array
+      const companiesArray = Array.isArray(companies) ? companies : (companies ? [companies] : []);
       
       // Filter companies with available slots
-      const available = companies.filter(company => {
-        const hasAvailableSlots = company.currentInternships < company.maxInternships;
-        const isActive = company.isActive === undefined || company.isActive === true;
+      const available = companiesArray.filter(company => {
+        const currentInternships = company.currentInternships ?? company.CurrentInternships ?? 0;
+        const maxInternships = company.maxInternships ?? company.MaxInternships ?? 0;
+        const hasAvailableSlots = currentInternships < maxInternships;
+        const isActive = company.isActive === undefined || company.isActive === true || company.IsActive === true;
         const result = isActive && hasAvailableSlots;
-        console.log(`Company ${company.companyID}: isActive=${isActive}, hasSlots=${hasAvailableSlots}, show=${result}`);
+        console.log(`Company ${company.companyID || company.CompanyID}: isActive=${isActive}, hasSlots=${hasAvailableSlots}, show=${result}`);
         return result;
       });
       
-      console.log('InternshipRequest: Total companies:', companies.length);
+      console.log('InternshipRequest: Total companies:', companiesArray.length);
       console.log('InternshipRequest: Available companies:', available.length);
       setAvailableCompanies(available);
     } catch (error) {
       console.error('InternshipRequest: Error loading companies:', error);
       Alert.alert('Error', 'Failed to load companies. Please try again.');
+      setAvailableCompanies([]);
     } finally {
       setLoading(false);
     }
@@ -282,11 +290,17 @@ const InternshipRequestScreen = () => {
   };
 
   // Filter companies based on search query
-  const filteredCompanies = availableCompanies.filter(company => 
-    company.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    company.area.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    company.technologies.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // Ensure availableCompanies is an array before filtering
+  const availableCompaniesArray = Array.isArray(availableCompanies) ? availableCompanies : [];
+  const filteredCompanies = availableCompaniesArray.filter(company => {
+    const name = company.name ?? company.Name ?? '';
+    const area = company.area ?? company.Area ?? '';
+    const technologies = company.technologies ?? company.Technologies ?? '';
+    const query = searchQuery.toLowerCase();
+    return name.toLowerCase().includes(query) ||
+           area.toLowerCase().includes(query) ||
+           technologies.toLowerCase().includes(query);
+  });
 
   return (
     <View style={styles.container}>
@@ -339,14 +353,18 @@ const InternshipRequestScreen = () => {
             </Text>
           </View>
         ) : (
-          filteredCompanies.map((company) => (
-            <View key={company.companyID} style={styles.internshipCard}>
+          filteredCompanies.map((company, index) => {
+            const companyId = company.companyID ?? company.CompanyID ?? company.id;
+            const uniqueKey = companyId ? `company-${companyId}` : `company-${index}`;
+            
+            return (
+            <View key={uniqueKey} style={styles.internshipCard}>
               <View style={styles.cardContent}>
-                <Text style={styles.companyName}>{company.name}</Text>
-                <Text style={styles.positionName}>{company.area}</Text>
-                <Text style={styles.technologiesText}>{company.technologies}</Text>
+                <Text style={styles.companyName}>{company.name ?? company.Name ?? ''}</Text>
+                <Text style={styles.positionName}>{company.area ?? company.Area ?? ''}</Text>
+                <Text style={styles.technologiesText}>{company.technologies ?? company.Technologies ?? ''}</Text>
                 <Text style={styles.slotsText}>
-                  Available Slots: {company.maxInternships - company.currentInternships}/{company.maxInternships}
+                  Available Slots: {(company.maxInternships ?? company.MaxInternships ?? 0) - (company.currentInternships ?? company.CurrentInternships ?? 0)}/{company.maxInternships ?? company.MaxInternships ?? 0}
                 </Text>
               </View>
               <TouchableOpacity
@@ -354,7 +372,7 @@ const InternshipRequestScreen = () => {
                   styles.requestButton,
                   hasApplied && styles.requestButtonDisabled
                 ]}
-                onPress={() => handleRequest(company.companyID)}
+                onPress={() => handleRequest(companyId)}
                 disabled={hasApplied}
               >
                 <Text style={[
@@ -365,7 +383,8 @@ const InternshipRequestScreen = () => {
                 </Text>
               </TouchableOpacity>
             </View>
-          ))
+            );
+          })
         )}
       </ScrollView>
     </View>

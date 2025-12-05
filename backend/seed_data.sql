@@ -196,3 +196,17 @@ SELECT 'Certificates', COUNT(*) FROM Certificates;
 
 GO
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+

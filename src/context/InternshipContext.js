@@ -26,20 +26,40 @@ export const InternshipProvider = ({ children }) => {
     try {
       setLoading(true);
       
-      // Load data from API
-      const [companiesData, studentsData, assignmentsData] = await Promise.all([
-        apiService.getCompanies(),
-        apiService.getStudents(),
-        apiService.getAssignments()
+      // Load data from API with individual error handling
+      // Use Promise.allSettled to continue even if some requests fail
+      const results = await Promise.allSettled([
+        apiService.getCompanies().catch(err => {
+          console.warn('InternshipContext: Failed to load companies:', err.message);
+          return [];
+        }),
+        apiService.getStudents().catch(err => {
+          console.warn('InternshipContext: Failed to load students:', err.message);
+          return [];
+        }),
+        apiService.getAssignments().catch(err => {
+          console.warn('InternshipContext: Failed to load assignments:', err.message);
+          return [];
+        })
       ]);
       
-      setCompanies(companiesData);
-      setStudents(studentsData);
-      setAssignments(assignmentsData);
+      // Extract data from settled promises
+      const companiesData = results[0].status === 'fulfilled' ? results[0].value : [];
+      const studentsData = results[1].status === 'fulfilled' ? results[1].value : [];
+      const assignmentsData = results[2].status === 'fulfilled' ? results[2].value : [];
+      
+      // Ensure we have arrays
+      setCompanies(Array.isArray(companiesData) ? companiesData : []);
+      setStudents(Array.isArray(studentsData) ? studentsData : []);
+      setAssignments(Array.isArray(assignmentsData) ? assignmentsData : []);
       
       console.log('InternshipContext: Data initialized successfully');
     } catch (error) {
+      // Final fallback - set empty arrays if everything fails
       console.error('InternshipContext: Failed to initialize data:', error);
+      setCompanies([]);
+      setStudents([]);
+      setAssignments([]);
     } finally {
       setLoading(false);
     }

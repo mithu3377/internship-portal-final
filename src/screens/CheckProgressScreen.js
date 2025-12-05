@@ -18,15 +18,65 @@ const CheckProgressScreen = () => {
   const [managerCompany, setManagerCompany] = useState(null);
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
-  const { navigate, currentScreen } = useNavigation();
+  const { navigate, currentScreen, getParams } = useNavigation();
 
   useEffect(() => {
-    loadManagerData();
+    // Get selected company from navigation params
+    const params = getParams('CheckProgressScreen');
+    const selectedCompany = params?.selectedCompany;
+    if (selectedCompany) {
+      console.log('CheckProgressScreen: Using selected company from params:', selectedCompany.name ?? selectedCompany.Name);
+      setManagerCompany(selectedCompany);
+      loadManagerData(selectedCompany);
+    } else {
+      loadManagerData();
+    }
   }, [user?.UserID, user?.userID, user?.id, currentScreen]); // Reload when screen becomes active or user changes
 
-  const loadManagerData = async () => {
+  const loadManagerData = async (selectedCompany = null) => {
     try {
       setLoading(true);
+      
+      // If company is provided from params, use it directly
+      if (selectedCompany) {
+        const companyId = selectedCompany.companyID ?? selectedCompany.CompanyID ?? selectedCompany.id;
+        if (!companyId) {
+          console.warn('CheckProgressScreen: Company missing ID:', selectedCompany);
+          setAssignments([]);
+          setLoading(false);
+          return;
+        }
+
+        console.log('CheckProgressScreen: Loading assignments for selected company ID:', companyId);
+        const interns = await apiService.getAssignmentsByCompany(companyId);
+        console.log('CheckProgressScreen: Assignments loaded:', interns);
+        console.log('CheckProgressScreen: Assignments type:', typeof interns);
+        console.log('CheckProgressScreen: Is array?', Array.isArray(interns));
+        
+        // Ensure interns is an array
+        const internsArray = Array.isArray(interns) ? interns : (interns ? [interns] : []);
+        
+        // Normalize assignments to handle both camelCase and PascalCase
+        const normalizedAssignments = internsArray.map(a => ({
+          assignmentID: a.assignmentID ?? a.AssignmentID,
+          studentID: a.studentID ?? a.StudentID,
+          companyID: a.companyID ?? a.CompanyID,
+          studentName: a.studentName ?? a.StudentName,
+          companyName: a.companyName ?? a.CompanyName,
+          status: a.status ?? a.Status ?? 1,
+          progress: a.progress ?? a.Progress ?? 0,
+          assignedDate: a.assignedDate ?? a.AssignedDate,
+          startDate: a.startDate ?? a.StartDate,
+          endDate: a.endDate ?? a.EndDate,
+          certificateIssued: a.certificateIssued ?? a.CertificateIssued ?? false,
+        }));
+        
+        setAssignments(normalizedAssignments);
+        setLoading(false);
+        return;
+      }
+
+      // Fallback: If no company provided, load first company (backward compatibility)
       // Get the correct UserID - handle both PascalCase and camelCase
       const userId = user?.UserID ?? user?.userID ?? user?.id;
       console.log('CheckProgressScreen: Loading manager data for user ID:', userId);
@@ -50,9 +100,14 @@ const CheckProgressScreen = () => {
         const companyId = firstCompany.companyID ?? firstCompany.CompanyID;
         const interns = await apiService.getAssignmentsByCompany(companyId);
         console.log('CheckProgressScreen: Assignments loaded:', interns);
+        console.log('CheckProgressScreen: Assignments type:', typeof interns);
+        console.log('CheckProgressScreen: Is array?', Array.isArray(interns));
+        
+        // Ensure interns is an array
+        const internsArray = Array.isArray(interns) ? interns : (interns ? [interns] : []);
         
         // Normalize assignments to handle both camelCase and PascalCase
-        const normalizedAssignments = (interns || []).map(a => ({
+        const normalizedAssignments = internsArray.map(a => ({
           assignmentID: a.assignmentID ?? a.AssignmentID,
           studentID: a.studentID ?? a.StudentID,
           companyID: a.companyID ?? a.CompanyID,
@@ -152,14 +207,16 @@ const CheckProgressScreen = () => {
             <Text style={styles.emptySubtext}>No students are currently assigned to your company</Text>
           </View>
         ) : (
-          filteredAssignments.map((assignment) => {
+          filteredAssignments.map((assignment, index) => {
             const progress = assignment.progress ?? 0;
             const status = assignment.status ?? 0;
             const studentName = assignment.studentName ?? 'Unknown';
             const companyArea = managerCompany?.area ?? managerCompany?.Area ?? 'Internship';
+            const assignmentId = assignment.assignmentID ?? assignment.AssignmentID ?? assignment.id;
+            const uniqueKey = assignmentId ? `assignment-${assignmentId}` : `assignment-${index}`;
             
             return (
-              <View key={assignment.assignmentID ?? assignment.AssignmentID} style={styles.internCard}>
+              <View key={uniqueKey} style={styles.internCard}>
                 <View style={styles.cardContent}>
                   <Text style={styles.internName}>{studentName}</Text>
                   <Text style={styles.projectName}>{companyArea}</Text>

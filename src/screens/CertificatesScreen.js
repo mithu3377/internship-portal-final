@@ -29,20 +29,31 @@ const CertificatesScreen = () => {
       
       // Get all certificates from the database
       const certificates = await apiService.getCertificates();
-      console.log('CertificatesScreen: Certificates found:', certificates.length);
+      console.log('CertificatesScreen: Certificates received:', certificates);
+      console.log('CertificatesScreen: Certificates type:', typeof certificates);
+      console.log('CertificatesScreen: Is array?', Array.isArray(certificates));
       
-      if (!certificates || certificates.length === 0) {
+      // Ensure certificates is an array
+      const certificatesArray = Array.isArray(certificates) ? certificates : (certificates ? [certificates] : []);
+      console.log('CertificatesScreen: Certificates array length:', certificatesArray.length);
+      
+      if (certificatesArray.length === 0) {
         setStudents([]);
+        setLoading(false);
         return;
       }
       
       // Get all students to fetch RegNo and other details
       const allStudents = await apiService.getStudents();
+      console.log('CertificatesScreen: Students received:', allStudents);
+      
+      // Ensure allStudents is an array
+      const studentsArray = Array.isArray(allStudents) ? allStudents : (allStudents ? [allStudents] : []);
       
       // Map certificates to students with their details
-      const certifiedStudents = certificates.map(cert => {
+      const certifiedStudents = certificatesArray.map(cert => {
         // Find the corresponding student record
-        const student = allStudents.find(s => 
+        const student = studentsArray.find(s => 
           (s.studentID || s.StudentID) === (cert.studentID || cert.StudentID)
         );
         
@@ -67,11 +78,18 @@ const CertificatesScreen = () => {
       });
       
       // Remove duplicates by studentID (keep the most recent certificate)
+      // Use studentName + certificateID as fallback key when studentID is 0 or missing
       const uniqueStudents = Object.values(
         certifiedStudents.reduce((acc, student) => {
-          const studentId = student.studentID;
-          if (!acc[studentId] || new Date(student.issueDate) > new Date(acc[studentId].issueDate || 0)) {
-            acc[studentId] = student;
+          const studentId = student.studentID || student.StudentID;
+          // Use studentName + certificateID as unique key when studentID is 0 or missing
+          // This ensures different students with studentID: 0 are not collapsed into one
+          const uniqueKey = (studentId && studentId !== 0) 
+            ? `student-${studentId}`
+            : `cert-${student.certificateID || student.CertificateID || Math.random()}-${student.studentName || student.StudentName || ''}`;
+          
+          if (!acc[uniqueKey] || new Date(student.issueDate || 0) > new Date(acc[uniqueKey].issueDate || 0)) {
+            acc[uniqueKey] = student;
           }
           return acc;
         }, {})
@@ -211,8 +229,12 @@ const CertificatesScreen = () => {
             <Text style={styles.emptySubtext}>Students will appear here once certificates are issued</Text>
           </View>
         ) : (
-          filteredStudents.map((student) => (
-            <View key={student.studentID || student.StudentID} style={styles.studentCard}>
+          filteredStudents.map((student, index) => {
+            const studentId = student.studentID ?? student.StudentID;
+            const uniqueKey = studentId ? `student-${studentId}` : `student-${index}`;
+            
+            return (
+            <View key={uniqueKey} style={styles.studentCard}>
               <View style={styles.cardContent}>
                 <Text style={styles.studentName}>{student.name || student.Name}</Text>
                 <Text style={styles.aridNumber}>{student.regNo || student.RegNo}</Text>
@@ -229,7 +251,8 @@ const CertificatesScreen = () => {
                 </Text>
               </TouchableOpacity>
             </View>
-          ))
+            );
+          })
         )}
       </ScrollView>
     </View>

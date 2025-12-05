@@ -41,19 +41,32 @@ const AssignStudentScreen = () => {
   const loadData = async () => {
     try {
       setLoading(true);
+      console.log('AssignStudentScreen: Starting to load data...');
+      
       // Load all companies
       const allCompanies = await apiService.getCompanies();
-      setCompanies(allCompanies || []);
+      console.log('AssignStudentScreen: Companies loaded:', allCompanies);
+      console.log('AssignStudentScreen: Companies type:', typeof allCompanies);
+      console.log('AssignStudentScreen: Is array?', Array.isArray(allCompanies));
       
-      // Load students based on company selection
-      if (selectedCompanyId) {
-        await loadStudentsForCompany(selectedCompanyId);
-      } else {
-        await loadAllAvailableStudents();
-      }
+      // Ensure companies is an array
+      const companiesArray = Array.isArray(allCompanies) ? allCompanies : (allCompanies ? [allCompanies] : []);
+      console.log('AssignStudentScreen: Companies array length:', companiesArray.length);
+      setCompanies(companiesArray);
+      
+      // Always load all available students initially (not filtered by company)
+      // This allows admin to see all students who have shown interest
+      await loadAllAvailableStudents();
     } catch (error) {
       console.error('AssignStudentScreen: Error loading data:', error);
-      Alert.alert('Error', 'Failed to load data. Please try again.');
+      console.error('AssignStudentScreen: Error details:', {
+        name: error.name,
+        message: error.message,
+        stack: error.stack
+      });
+      Alert.alert('Error', `Failed to load data: ${error.message || 'Please try again.'}`);
+      setCompanies([]);
+      setStudents([]);
     } finally {
       setLoading(false);
     }
@@ -68,9 +81,14 @@ const AssignStudentScreen = () => {
       const studentsApi = await apiService.getAvailableStudentsByCompany(parseInt(companyId));
       
       console.log('AssignStudentScreen: Loaded students for company:', studentsApi);
+      console.log('AssignStudentScreen: Students type:', typeof studentsApi);
+      console.log('AssignStudentScreen: Is array?', Array.isArray(studentsApi));
+      
+      // Ensure studentsApi is an array
+      const studentsArray = Array.isArray(studentsApi) ? studentsApi : (studentsApi ? [studentsApi] : []);
       
       // Normalize student data
-      const normalized = (studentsApi || []).map(s => ({
+      const normalized = studentsArray.map(s => ({
         studentID: s.studentID ?? s.StudentID,
         userID: s.userID ?? s.UserID,
         name: s.name ?? s.Name,
@@ -83,9 +101,15 @@ const AssignStudentScreen = () => {
         certificateStatus: s.certificateStatus ?? s.CertificateStatus,
       }));
 
+      console.log('AssignStudentScreen: Normalized students for company:', normalized.length);
       setStudents(normalized);
     } catch (error) {
       console.error('AssignStudentScreen: Error loading students for company:', error);
+      console.error('AssignStudentScreen: Error details:', {
+        name: error.name,
+        message: error.message,
+        stack: error.stack
+      });
       Alert.alert('Error', 'Failed to load students for this company. Please try again.');
       setStudents([]);
     } finally {
@@ -102,9 +126,14 @@ const AssignStudentScreen = () => {
       const studentsApi = await apiService.getAvailableStudents();
       
       console.log('AssignStudentScreen: Loaded all available students:', studentsApi);
+      console.log('AssignStudentScreen: Students type:', typeof studentsApi);
+      console.log('AssignStudentScreen: Is array?', Array.isArray(studentsApi));
+      
+      // Ensure studentsApi is an array
+      const studentsArray = Array.isArray(studentsApi) ? studentsApi : (studentsApi ? [studentsApi] : []);
       
       // Normalize student data
-      const normalized = (studentsApi || []).map(s => ({
+      const normalized = studentsArray.map(s => ({
         studentID: s.studentID ?? s.StudentID,
         userID: s.userID ?? s.UserID,
         name: s.name ?? s.Name,
@@ -117,9 +146,15 @@ const AssignStudentScreen = () => {
         certificateStatus: s.certificateStatus ?? s.CertificateStatus,
       }));
 
+      console.log('AssignStudentScreen: Normalized students:', normalized.length);
       setStudents(normalized);
     } catch (error) {
       console.error('AssignStudentScreen: Error loading all available students:', error);
+      console.error('AssignStudentScreen: Error details:', {
+        name: error.name,
+        message: error.message,
+        stack: error.stack
+      });
       Alert.alert('Error', 'Failed to load students. Please try again.');
       setStudents([]);
     } finally {
@@ -154,54 +189,26 @@ const AssignStudentScreen = () => {
         return;
       }
 
-      // Create assignment - Use PascalCase for C# backend
+      // Create assignment - Use camelCase for JSON serialization (backend converts to PascalCase)
       const now = new Date();
       const endDate = new Date(now);
       endDate.setMonth(now.getMonth() + 3); // 3 months internship
       
       const assignmentData = {
-        StudentID: student.studentID ?? student.StudentID,
-        CompanyID: company.companyID ?? company.CompanyID,
-        StudentName: student.name ?? student.Name,
-        CompanyName: company.name ?? company.Name,
-        AssignedDate: now.toISOString(),
-        StartDate: now.toISOString(),
-        EndDate: endDate.toISOString(),
-        Status: 1, // Assigned
-        Progress: 0,
-        CertificateIssued: false,
+        studentID: student.studentID ?? student.StudentID,
+        companyID: company.companyID ?? company.CompanyID,
+        studentName: student.name ?? student.Name,
+        companyName: company.name ?? company.Name,
+        assignedDate: now.toISOString(),
+        startDate: now.toISOString(),
+        endDate: endDate.toISOString(),
+        status: 1, // Assigned
+        progress: 0,
+        certificateIssued: false,
       };
 
+      // Create assignment - backend automatically updates student and company
       await apiService.createAssignment(assignmentData);
-
-      // Update student - set assigned company - Use PascalCase for C# backend
-      const updatedStudent = {
-        StudentID: student.studentID || student.StudentID,
-        UserID: student.userID || student.UserID,
-        Name: student.name || student.Name,
-        RegNo: student.regNo || student.RegNo,
-        Technology: student.technology || student.Technology,
-        HasShownInterest: true,
-        AssignedCompanyID: company.companyID ?? company.CompanyID,
-        AssignedCompanyName: company.name ?? company.Name,
-        InternshipStatus: 2, // Assigned
-        CertificateStatus: student.certificateStatus || student.CertificateStatus || 1,
-      };
-      await apiService.updateStudent(student.studentID || student.StudentID, updatedStudent);
-
-      // Update company - increment current internships
-      const companyIdForUpdate = company.companyID ?? company.CompanyID;
-      const updatedCompany = {
-        CompanyID: companyIdForUpdate,
-        Name: company.name ?? company.Name,
-        Area: company.area ?? company.Area,
-        Technologies: company.technologies ?? company.Technologies,
-        MaxInternships: company.maxInternships ?? company.MaxInternships,
-        CurrentInternships: currentInternships + 1,
-        ManagerID: company.managerID ?? company.ManagerID,
-        IsActive: company.isActive ?? company.IsActive ?? true,
-      };
-      await apiService.updateCompany(companyIdForUpdate, updatedCompany);
 
       // Remove assigned student from list immediately
       setStudents(prevStudents => 
@@ -281,20 +288,20 @@ const AssignStudentScreen = () => {
           onPress: async () => {
             try {
               // Update student - mark as rejected for this company
-              // Set InternshipStatus to 0 (Not Assigned) and clear interest
+              // Set InternshipStatus to 0 (Not Assigned) and clear interest - Use camelCase for JSON serialization
               const updatedStudent = {
-                StudentID: student.studentID || student.StudentID,
-                UserID: student.userID || student.UserID,
-                Name: student.name || student.Name,
-                RegNo: student.regNo || student.RegNo,
-                Technology: student.technology || student.Technology,
-                HasShownInterest: false, // Clear interest
-                InterestCompanyID: null, // Clear interest in this company
-                InterestShownDate: null,
-                InternshipStatus: 0, // Not Assigned
-                AssignedCompanyID: null,
-                AssignedCompanyName: null,
-                CertificateStatus: student.certificateStatus || student.CertificateStatus || 1,
+                studentID: student.studentID || student.StudentID,
+                userID: student.userID || student.UserID,
+                name: student.name || student.Name,
+                regNo: student.regNo || student.RegNo,
+                technology: student.technology || student.Technology,
+                hasShownInterest: false, // Clear interest
+                interestCompanyID: null, // Clear interest in this company
+                interestShownDate: null,
+                internshipStatus: 0, // Not Assigned
+                assignedCompanyID: null,
+                assignedCompanyName: null,
+                certificateStatus: student.certificateStatus || student.CertificateStatus || 1,
               };
               
               await apiService.updateStudent(student.studentID || student.StudentID, updatedStudent);
@@ -333,7 +340,9 @@ const AssignStudentScreen = () => {
   console.log('AssignStudentScreen: Students with interest data:', studentsWithInterest);
   
   // Filter companies with available slots - handle both camelCase and PascalCase
-  const availableCompanies = companies.filter(company => {
+  // Ensure companies is an array before filtering
+  const companiesArray = Array.isArray(companies) ? companies : [];
+  const availableCompanies = companiesArray.filter(company => {
     const isActive = company.isActive ?? company.IsActive ?? true;
     const currentInternships = company.currentInternships ?? company.CurrentInternships ?? 0;
     const maxInternships = company.maxInternships ?? company.MaxInternships ?? 0;
@@ -384,15 +393,23 @@ const AssignStudentScreen = () => {
       {/* Company Selection */}
       <View style={styles.companySelectionContainer}>
         <Text style={styles.sectionTitle}>Select Company for Assignment</Text>
+        {availableCompanies.length === 0 ? (
+          <View style={styles.emptyCompanyContainer}>
+            <Text style={styles.emptyCompanyText}>No companies available</Text>
+            <Text style={styles.emptyCompanySubtext}>Please add companies first</Text>
+          </View>
+        ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.companyScrollView}>
-          {availableCompanies.map((company) => {
-            const companyId = company.companyID ?? company.CompanyID;
-            const companyIdStr = companyId?.toString() ?? '';
+          {availableCompanies.map((company, index) => {
+            const companyId = company.companyID ?? company.CompanyID ?? company.id;
+            const companyIdStr = companyId?.toString() ?? `company-${index}`;
             const isSelected = selectedCompanyId === companyIdStr;
+            // Use a unique key - combine ID with index as fallback
+            const uniqueKey = companyId ? `company-${companyId}` : `company-${index}`;
             
             return (
               <TouchableOpacity
-                key={companyId}
+                key={uniqueKey}
                 style={[
                   styles.companyCard,
                   isSelected && styles.selectedCompanyCard
@@ -415,12 +432,13 @@ const AssignStudentScreen = () => {
                   styles.companySlots,
                   isSelected && styles.selectedCompanySlots
                 ]}>
-                  {(company.maxInternships ?? company.MaxInternships ?? 0) - (company.currentInternships ?? company.CurrentInternships ?? 0)}/{(company.maxInternships ?? company.MaxInternships ?? 0)} slots
+                  Remain {(company.maxInternships ?? company.MaxInternships ?? 0) - (company.currentInternships ?? company.CurrentInternships ?? 0)}/{(company.maxInternships ?? company.MaxInternships ?? 0)} slots
                 </Text>
               </TouchableOpacity>
             );
           })}
         </ScrollView>
+        )}
       </View>
 
       {/* Student List */}
@@ -439,8 +457,13 @@ const AssignStudentScreen = () => {
             </Text>
           </View>
         ) : (
-          filteredStudents.map((student) => (
-            <View key={student.studentID || student.StudentID} style={styles.studentCard}>
+          filteredStudents.map((student, index) => {
+            const studentId = student.studentID ?? student.StudentID;
+            // Use a unique key - combine ID with index as fallback
+            const uniqueKey = studentId ? `student-${studentId}` : `student-${index}`;
+            
+            return (
+            <View key={uniqueKey} style={styles.studentCard}>
               <View style={styles.cardContent}>
                 <Text style={styles.studentName}>{student.name || student.Name}</Text>
                 <Text style={styles.aridNumber}>{student.regNo || student.RegNo}</Text>
@@ -479,7 +502,8 @@ const AssignStudentScreen = () => {
                 </TouchableOpacity>
               </View>
             </View>
-          ))
+            );
+          })
         )}
       </ScrollView>
     </View>
@@ -702,6 +726,23 @@ const styles = StyleSheet.create({
     marginTop: 10,
     fontSize: 16,
     color: '#666',
+  },
+  emptyCompanyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 30,
+    paddingHorizontal: 20,
+  },
+  emptyCompanyText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#666',
+    marginBottom: 8,
+  },
+  emptyCompanySubtext: {
+    fontSize: 14,
+    color: '#999',
+    textAlign: 'center',
   },
 });
 

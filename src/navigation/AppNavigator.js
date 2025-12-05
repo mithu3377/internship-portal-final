@@ -17,6 +17,7 @@ import CheckProgressScreen from '../screens/CheckProgressScreen.js';
 import GenerateInternshipScreen from '../screens/GenerateInternshipScreen.js';
 import InternshipRequestScreen from '../screens/InternshipRequestScreen.js';
 import StudentAssignmentStatusScreen from '../screens/StudentAssignmentStatusScreen.js';
+import HistoricalStudentsScreen from '../screens/HistoricalStudentsScreen.js';
 
 const AppNavigator = () => {
   const { isAuthenticated, user } = useAuth();
@@ -81,6 +82,8 @@ const AppNavigator = () => {
       return <StudentDetailsScreen />;
     case 'CheckProgressScreen':
       return <CheckProgressScreen />;
+    case 'HistoricalStudentsScreen':
+      return <HistoricalStudentsScreen />;
     case 'GenerateInternshipScreen':
       return <GenerateInternshipScreen params={getParams('GenerateInternshipScreen')} />;
     case 'InternshipRequestScreen':

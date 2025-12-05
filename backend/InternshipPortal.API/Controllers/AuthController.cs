@@ -18,43 +18,137 @@ public class AuthController : ControllerBase
 
     // POST: api/auth/login
     [HttpPost("login")]
-    public async Task<ActionResult<User>> Login(LoginRequest request)
+    public async Task<ActionResult<object>> Login([FromBody] LoginRequest request)
     {
-        var user = await _context.Users
-            .FirstOrDefaultAsync(u => u.Username == request.Username && u.Password == request.Password);
-
-        if (user == null)
+        try
         {
-            return Unauthorized(new { message = "Invalid username or password" });
-        }
+            // Validate input
+            if (string.IsNullOrEmpty(request?.Username) || string.IsNullOrEmpty(request?.Password))
+            {
+                return BadRequest(new
+                {
+                    Success = false,
+                    Message = "Username and password are required",
+                    Data = (object?)null
+                });
+            }
 
-        return Ok(new { 
-            user = user,
-            token = "dummy-token" // In production, generate JWT token
-        });
+            // Try to find user by username or email
+            var user = await _context.Users
+                .FirstOrDefaultAsync(u => 
+                    (u.Username == request.Username || u.Email == request.Username) 
+                    && u.Password == request.Password);
+
+            if (user == null)
+            {
+                return Unauthorized(new
+                {
+                    Success = false,
+                    Message = "Invalid username or password",
+                    Data = (object?)null
+                });
+            }
+
+            // Return user data and token (without password)
+            var userData = new
+            {
+                id = user.UserID,
+                userId = user.UserID,
+                username = user.Username,
+                email = user.Email,
+                name = user.Name,
+                role = user.Role
+            };
+
+            var responseData = new
+            {
+                user = userData,
+                token = "dummy-token" // In production, generate JWT token
+            };
+
+            return Ok(new
+            {
+                Success = true,
+                Message = "Login successful",
+                Data = responseData
+            });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new
+            {
+                Success = false,
+                Message = "Error during login: " + ex.Message,
+                Data = (object?)null
+            });
+        }
     }
 
     // POST: api/auth/register
     [HttpPost("register")]
     public async Task<ActionResult<User>> Register(User user)
     {
-        // Check if username already exists
-        if (await _context.Users.AnyAsync(u => u.Username == user.Username))
+        try
         {
-            return BadRequest(new { message = "Username already exists" });
+            // Check if username already exists
+            if (await _context.Users.AnyAsync(u => u.Username == user.Username))
+            {
+                return BadRequest(new
+                {
+                    Success = false,
+                    Message = "Username already exists",
+                    Data = (object?)null
+                });
+            }
+
+            _context.Users.Add(user);
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                Success = true,
+                Message = "User registered successfully",
+                Data = new
+                {
+                    user = user,
+                    token = "dummy-token"
+                }
+            });
         }
-
-        _context.Users.Add(user);
-        await _context.SaveChangesAsync();
-
-        return CreatedAtAction(nameof(Login), new { id = user.UserID }, user);
+        catch (Exception ex)
+        {
+            return StatusCode(500, new
+            {
+                Success = false,
+                Message = "Error during registration: " + ex.Message,
+                Data = (object?)null
+            });
+        }
     }
 
     // GET: api/auth/users
     [HttpGet("users")]
     public async Task<ActionResult<IEnumerable<User>>> GetUsers()
     {
-        return await _context.Users.ToListAsync();
+        try
+        {
+            var users = await _context.Users.ToListAsync();
+            return Ok(new
+            {
+                Success = true,
+                Message = $"{users.Count} users found",
+                Data = users
+            });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new
+            {
+                Success = false,
+                Message = "Error retrieving users: " + ex.Message,
+                Data = (object?)null
+            });
+        }
     }
 }
 

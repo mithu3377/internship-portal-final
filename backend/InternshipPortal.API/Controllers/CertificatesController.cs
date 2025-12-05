@@ -1,119 +1,259 @@
 using Microsoft.AspNetCore.Mvc;
-using InternshipPortal.API.Data;
 using InternshipPortal.API.Models;
-using Microsoft.EntityFrameworkCore;
+using InternshipPortal.API.Services;
 
-namespace InternshipPortal.API.Controllers;
-
-[ApiController]
-[Route("api/[controller]")]
-public class CertificatesController : ControllerBase
+namespace InternshipPortal.API.Controllers
 {
-    private readonly InternshipPortalContext _context;
-
-    public CertificatesController(InternshipPortalContext context)
+    [ApiController]
+    [Route("api/[controller]")]
+    public class CertificatesController : ControllerBase
     {
-        _context = context;
-    }
+        private readonly ICertificateService _certificateService;
 
-    // GET: api/certificates
-    [HttpGet]
-    public async Task<ActionResult<IEnumerable<Certificate>>> GetCertificates()
-    {
-        return await _context.Certificates.ToListAsync();
-    }
-
-    // GET: api/certificates/5
-    [HttpGet("{id}")]
-    public async Task<ActionResult<Certificate>> GetCertificate(int id)
-    {
-        var certificate = await _context.Certificates.FindAsync(id);
-
-        if (certificate == null)
+        public CertificatesController(ICertificateService certificateService)
         {
-            return NotFound();
+            _certificateService = certificateService;
         }
 
-        return certificate;
-    }
-
-    // GET: api/certificates/student/5
-    [HttpGet("student/{studentId}")]
-    public async Task<ActionResult<IEnumerable<Certificate>>> GetCertificatesByStudent(int studentId)
-    {
-        return await _context.Certificates
-            .Where(c => c.StudentID == studentId)
-            .ToListAsync();
-    }
-
-    // GET: api/certificates/company/5
-    [HttpGet("company/{companyId}")]
-    public async Task<ActionResult<IEnumerable<Certificate>>> GetCertificatesByCompany(int companyId)
-    {
-        return await _context.Certificates
-            .Where(c => c.CompanyID == companyId)
-            .ToListAsync();
-    }
-
-    // POST: api/certificates
-    [HttpPost]
-    public async Task<ActionResult<Certificate>> PostCertificate(Certificate certificate)
-    {
-        _context.Certificates.Add(certificate);
-        await _context.SaveChangesAsync();
-
-        return CreatedAtAction(nameof(GetCertificate), new { id = certificate.CertificateID }, certificate);
-    }
-
-    // PUT: api/certificates/5
-    [HttpPut("{id}")]
-    public async Task<IActionResult> PutCertificate(int id, Certificate certificate)
-    {
-        if (id != certificate.CertificateID)
+        // GET: api/certificates
+        [HttpGet]
+        public async Task<IActionResult> GetCertificates()
         {
-            return BadRequest();
-        }
-
-        _context.Entry(certificate).State = EntityState.Modified;
-
-        try
-        {
-            await _context.SaveChangesAsync();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            if (!CertificateExists(id))
+            try
             {
-                return NotFound();
+                var certificates = await _certificateService.GetAllCertificatesAsync();
+                return Ok(new
+                {
+                    Success = true,
+                    Message = $"{certificates.Count()} certificates found",
+                    Data = certificates
+                });
             }
-            else
+            catch (Exception ex)
             {
-                throw;
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error retrieving certificates: " + ex.Message,
+                    Data = (object?)null
+                });
             }
         }
 
-        return NoContent();
-    }
-
-    // DELETE: api/certificates/5
-    [HttpDelete("{id}")]
-    public async Task<IActionResult> DeleteCertificate(int id)
-    {
-        var certificate = await _context.Certificates.FindAsync(id);
-        if (certificate == null)
+        // GET: api/certificates/5
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetCertificate(int id)
         {
-            return NotFound();
+            try
+            {
+                var certificate = await _certificateService.GetCertificateByIdAsync(id);
+
+                if (certificate == null)
+                {
+                    return NotFound(new
+                    {
+                        Success = false,
+                        Message = "Certificate not found",
+                        Data = (object?)null
+                    });
+                }
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Certificate retrieved successfully",
+                    Data = certificate
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error retrieving certificate: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
         }
 
-        _context.Certificates.Remove(certificate);
-        await _context.SaveChangesAsync();
+        // GET: api/certificates/student/5
+        [HttpGet("student/{studentId}")]
+        public async Task<IActionResult> GetCertificatesByStudent(int studentId)
+        {
+            try
+            {
+                var certificates = await _certificateService.GetCertificatesByStudentIdAsync(studentId);
 
-        return NoContent();
-    }
+                return Ok(new
+                {
+                    Success = true,
+                    Message = $"{certificates.Count()} certificates found for student",
+                    Data = certificates
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error retrieving certificates: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
 
-    private bool CertificateExists(int id)
-    {
-        return _context.Certificates.Any(e => e.CertificateID == id);
+        // GET: api/certificates/company/5
+        [HttpGet("company/{companyId}")]
+        public async Task<IActionResult> GetCertificatesByCompany(int companyId)
+        {
+            try
+            {
+                var certificates = await _certificateService.GetCertificatesByCompanyIdAsync(companyId);
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = $"{certificates.Count()} certificates found for company",
+                    Data = certificates
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error retrieving certificates: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
+
+        // POST: api/certificates
+        [HttpPost]
+        public async Task<IActionResult> PostCertificate([FromBody] Certificate certificate)
+        {
+            try
+            {
+                if (certificate == null)
+                {
+                    return BadRequest(new
+                    {
+                        Success = false,
+                        Message = "Certificate data is required",
+                        Data = (object?)null
+                    });
+                }
+
+                certificate.IssueDate = DateTime.Now;
+                var createdCertificate = await _certificateService.CreateCertificateAsync(certificate);
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Certificate created successfully",
+                    Data = createdCertificate
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error creating certificate: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
+
+        // PUT: api/certificates/5
+        [HttpPut("{id}")]
+        public async Task<IActionResult> PutCertificate(int id, [FromBody] Certificate certificate)
+        {
+            try
+            {
+                if (id != certificate.CertificateID)
+                {
+                    return BadRequest(new
+                    {
+                        Success = false,
+                        Message = "Certificate ID mismatch",
+                        Data = (object?)null
+                    });
+                }
+
+                var existingCertificate = await _certificateService.GetCertificateByIdAsync(id);
+                if (existingCertificate == null)
+                {
+                    return NotFound(new
+                    {
+                        Success = false,
+                        Message = "Certificate not found",
+                        Data = (object?)null
+                    });
+                }
+
+                var updatedCertificate = await _certificateService.UpdateCertificateAsync(id, certificate);
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Certificate updated successfully",
+                    Data = updatedCertificate
+                });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new
+                {
+                    Success = false,
+                    Message = ex.Message,
+                    Data = (object?)null
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error updating certificate: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
+
+        // DELETE: api/certificates/5
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> DeleteCertificate(int id)
+        {
+            try
+            {
+                var deleted = await _certificateService.DeleteCertificateAsync(id);
+                if (!deleted)
+                {
+                    return NotFound(new
+                    {
+                        Success = false,
+                        Message = "Certificate not found",
+                        Data = (object?)null
+                    });
+                }
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Certificate deleted successfully",
+                    Data = (object?)null
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error deleting certificate: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
     }
 }
-

@@ -1,230 +1,253 @@
 using Microsoft.AspNetCore.Mvc;
-using InternshipPortal.API.Data;
 using InternshipPortal.API.Models;
-using Microsoft.EntityFrameworkCore;
-using System.Text.Json.Serialization;
+using InternshipPortal.API.Services;
 
-namespace InternshipPortal.API.Controllers;
-
-[ApiController]
-[Route("api/[controller]")]
-public class CompaniesController : ControllerBase
+namespace InternshipPortal.API.Controllers
 {
-    private readonly InternshipPortalContext _context;
-
-    public CompaniesController(InternshipPortalContext context)
+    [ApiController]
+    [Route("api/[controller]")]
+    public class CompaniesController : ControllerBase
     {
-        _context = context;
-    }
+        private readonly ICompanyService _companyService;
 
-    // GET: api/companies
-    [HttpGet]
-    public async Task<ActionResult<IEnumerable<Company>>> GetCompanies()
-    {
-        return await _context.Companies.ToListAsync();
-    }
-
-    // GET: api/companies/5
-    [HttpGet("{id}")]
-    public async Task<ActionResult<Company>> GetCompany(int id)
-    {
-        var company = await _context.Companies.FindAsync(id);
-
-        if (company == null)
+        public CompaniesController(ICompanyService companyService)
         {
-            return NotFound();
+            _companyService = companyService;
         }
 
-        return company;
-    }
-
-    // GET: api/companies/manager/5
-    [HttpGet("manager/{managerId}")]
-    public async Task<ActionResult<IEnumerable<Company>>> GetCompaniesByManager(int managerId)
-    {
-        return await _context.Companies
-            .Where(c => c.ManagerID == managerId)
-            .ToListAsync();
-    }
-
-    // POST: api/companies
-    [HttpPost]
-    public async Task<ActionResult<Company>> PostCompany([FromBody] CompanyRequest request)
-    {
-        // Log the incoming request for debugging
-        Console.WriteLine($"PostCompany: Received request - ManagerEmail: {request.ManagerEmail}, ManagerName: {request.ManagerName}, HasPassword: {!string.IsNullOrEmpty(request.ManagerPassword)}");
-
-        // Validate required fields
-        if (string.IsNullOrEmpty(request.ManagerEmail))
+        // GET: api/companies
+        [HttpGet]
+        public async Task<IActionResult> GetCompanies()
         {
-            return BadRequest(new { message = "Manager email is required" });
-        }
-
-        if (string.IsNullOrEmpty(request.ManagerName))
-        {
-            return BadRequest(new { message = "Manager name is required" });
-        }
-
-        // Check if manager user already exists by email or username (email is used as username)
-        var existingManager = await _context.Users
-            .FirstOrDefaultAsync(u => u.Email == request.ManagerEmail || u.Username == request.ManagerEmail);
-
-        int managerUserId;
-        bool managerWasCreated = false;
-
-        if (existingManager != null)
-        {
-            Console.WriteLine($"PostCompany: Found existing manager with UserID: {existingManager.UserID}");
-            // Use existing manager
-            managerUserId = existingManager.UserID;
-            
-            // Update manager name if provided
-            if (!string.IsNullOrEmpty(request.ManagerName))
+            try
             {
-                existingManager.Name = request.ManagerName;
-                await _context.SaveChangesAsync(); // Save name update
+                var companies = await _companyService.GetAllCompaniesAsync();
+                return Ok(new
+                {
+                    Success = true,
+                    Message = $"{companies.Count()} companies found",
+                    Data = companies
+                });
             }
-        }
-        else
-        {
-            Console.WriteLine($"PostCompany: Creating new manager user for email: {request.ManagerEmail}");
-            
-            // Validate password is provided
-            if (string.IsNullOrEmpty(request.ManagerPassword))
+            catch (Exception ex)
             {
-                return BadRequest(new { message = "Manager password is required when creating a new manager" });
-            }
-
-            // Create new manager user
-            var newManager = new User
-            {
-                Username = request.ManagerEmail, // Use email as username
-                Password = request.ManagerPassword, // Use provided password
-                Email = request.ManagerEmail,
-                Name = request.ManagerName,
-                Role = "Manager",
-                CreatedDate = DateTime.Now
-            };
-
-            _context.Users.Add(newManager);
-            await _context.SaveChangesAsync(); // Save to get the UserID
-            managerUserId = newManager.UserID;
-            managerWasCreated = true;
-            
-            Console.WriteLine($"PostCompany: Created new manager user with UserID: {managerUserId}");
-        }
-
-        // Create company with manager information
-        var company = new Company
-        {
-            Name = request.Name,
-            Area = request.Area,
-            Technologies = request.Technologies,
-            MaxInternships = request.MaxInternships,
-            CurrentInternships = request.CurrentInternships,
-            ManagerID = managerUserId, // Link to manager's UserID
-            ManagerName = request.ManagerName,
-            ManagerEmail = request.ManagerEmail,
-            UserID = managerUserId, // Company belongs to the manager
-            IsActive = request.IsActive,
-            CreatedDate = DateTime.Now
-        };
-
-        _context.Companies.Add(company);
-        await _context.SaveChangesAsync();
-
-        Console.WriteLine($"PostCompany: Company created successfully with ID: {company.CompanyID}, ManagerID: {managerUserId}");
-
-        return CreatedAtAction(nameof(GetCompany), new { id = company.CompanyID }, new { 
-            company = company,
-            managerCreated = managerWasCreated,
-            managerUserId = managerUserId
-        });
-    }
-
-    // PUT: api/companies/5
-    [HttpPut("{id}")]
-    public async Task<IActionResult> PutCompany(int id, Company company)
-    {
-        if (id != company.CompanyID)
-        {
-            return BadRequest();
-        }
-
-        _context.Entry(company).State = EntityState.Modified;
-
-        try
-        {
-            await _context.SaveChangesAsync();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            if (!CompanyExists(id))
-            {
-                return NotFound();
-            }
-            else
-            {
-                throw;
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error retrieving companies: " + ex.Message,
+                    Data = (object?)null
+                });
             }
         }
 
-        return NoContent();
-    }
-
-    // DELETE: api/companies/5
-    [HttpDelete("{id}")]
-    public async Task<IActionResult> DeleteCompany(int id)
-    {
-        var company = await _context.Companies.FindAsync(id);
-        if (company == null)
+        // GET: api/companies/5
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetCompany(int id)
         {
-            return NotFound();
+            try
+            {
+                var company = await _companyService.GetCompanyByIdAsync(id);
+
+                if (company == null)
+                {
+                    return NotFound(new
+                    {
+                        Success = false,
+                        Message = "Company not found",
+                        Data = (object?)null
+                    });
+                }
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Company retrieved successfully",
+                    Data = company
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error retrieving company: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
         }
 
-        _context.Companies.Remove(company);
-        await _context.SaveChangesAsync();
+        // GET: api/companies/manager/5
+        [HttpGet("manager/{managerId}")]
+        public async Task<IActionResult> GetCompaniesByManager(int managerId)
+        {
+            try
+            {
+                var companies = await _companyService.GetCompaniesByManagerIdAsync(managerId);
 
-        return NoContent();
+                return Ok(new
+                {
+                    Success = true,
+                    Message = $"{companies.Count()} companies found for manager",
+                    Data = companies
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error retrieving companies: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
+
+        // POST: api/companies
+        [HttpPost]
+        public async Task<IActionResult> PostCompany([FromBody] CompanyCreateRequest request)
+        {
+            try
+            {
+                if (request?.Company == null)
+                {
+                    return BadRequest(new
+                    {
+                        Success = false,
+                        Message = "Company data is required",
+                        Data = (object?)null
+                    });
+                }
+
+                var company = await _companyService.CreateCompanyAsync(
+                    request.Company,
+                    request.ManagerEmail ?? string.Empty,
+                    request.ManagerName ?? string.Empty,
+                    request.ManagerPassword);
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Company created successfully",
+                    Data = company
+                });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new
+                {
+                    Success = false,
+                    Message = ex.Message,
+                    Data = (object?)null
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error creating company: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
+
+        // PUT: api/companies/5
+        [HttpPut("{id}")]
+        public async Task<IActionResult> PutCompany(int id, [FromBody] Company company)
+        {
+            try
+            {
+                if (id != company.CompanyID)
+                {
+                    return BadRequest(new
+                    {
+                        Success = false,
+                        Message = "Company ID mismatch",
+                        Data = (object?)null
+                    });
+                }
+
+                var existingCompany = await _companyService.GetCompanyByIdAsync(id);
+                if (existingCompany == null)
+                {
+                    return NotFound(new
+                    {
+                        Success = false,
+                        Message = "Company not found",
+                        Data = (object?)null
+                    });
+                }
+
+                var updatedCompany = await _companyService.UpdateCompanyAsync(id, company);
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Company updated successfully",
+                    Data = updatedCompany
+                });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new
+                {
+                    Success = false,
+                    Message = ex.Message,
+                    Data = (object?)null
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error updating company: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
+
+        // DELETE: api/companies/5
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> DeleteCompany(int id)
+        {
+            try
+            {
+                var deleted = await _companyService.DeleteCompanyAsync(id);
+                if (!deleted)
+                {
+                    return NotFound(new
+                    {
+                        Success = false,
+                        Message = "Company not found",
+                        Data = (object?)null
+                    });
+                }
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Company deleted successfully",
+                    Data = (object?)null
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error deleting company: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
     }
 
-    private bool CompanyExists(int id)
+    public class CompanyCreateRequest
     {
-        return _context.Companies.Any(e => e.CompanyID == id);
+        public Company? Company { get; set; }
+        public string? ManagerEmail { get; set; }
+        public string? ManagerName { get; set; }
+        public string? ManagerPassword { get; set; }
     }
 }
-
-// Request DTO for creating company with manager password
-public class CompanyRequest
-{
-    [JsonPropertyName("name")]
-    public string Name { get; set; } = string.Empty;
-    
-    [JsonPropertyName("area")]
-    public string? Area { get; set; }
-    
-    [JsonPropertyName("technologies")]
-    public string? Technologies { get; set; }
-    
-    [JsonPropertyName("maxInternships")]
-    public int MaxInternships { get; set; } = 0;
-    
-    [JsonPropertyName("currentInternships")]
-    public int CurrentInternships { get; set; } = 0;
-    
-    [JsonPropertyName("managerID")]
-    public int ManagerID { get; set; }
-    
-    [JsonPropertyName("managerName")]
-    public string ManagerName { get; set; } = string.Empty;
-    
-    [JsonPropertyName("managerEmail")]
-    public string ManagerEmail { get; set; } = string.Empty;
-    
-    [JsonPropertyName("managerPassword")]
-    public string? ManagerPassword { get; set; }
-    
-    [JsonPropertyName("isActive")]
-    public bool IsActive { get; set; } = true;
-}
-

@@ -53,18 +53,23 @@ const AddCompanyScreen = () => {
         hasPassword: !!managerPassword,
       });
 
-      // Create company data object matching backend model
+      // Create company data object matching backend CompanyCreateRequest format
+      // Backend expects: { Company: {...}, ManagerEmail: "...", ManagerName: "...", ManagerPassword: "..." }
       const companyData = {
-        name: companyName,
-        area: area,
-        technologies: technologies,
-        maxInternships: internshipsCount,
-        currentInternships: 0,
-        managerID: user?.id || 0,
-        managerName: managerName,
+        company: {
+          name: companyName,
+          area: area,
+          technologies: technologies,
+          maxInternships: internshipsCount,
+          currentInternships: 0,
+          managerID: user?.id || user?.UserID || user?.userID || 0,
+          managerName: managerName,
+          managerEmail: managerEmail,
+          isActive: true,
+        },
         managerEmail: managerEmail,
+        managerName: managerName,
         managerPassword: managerPassword,
-        isActive: true,
       };
 
       // Call API to create company

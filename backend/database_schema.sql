@@ -152,3 +152,17 @@ GO
 -- Show all tables
 SELECT * FROM sys.tables WHERE name IN ('Users', 'Students', 'Companies', 'Assignments', 'Certificates');
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+

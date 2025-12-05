@@ -1,156 +1,317 @@
 using Microsoft.AspNetCore.Mvc;
-using InternshipPortal.API.Data;
+using Microsoft.Data.SqlClient;
 using InternshipPortal.API.Models;
-using Microsoft.EntityFrameworkCore;
+using InternshipPortal.API.Services;
 
-namespace InternshipPortal.API.Controllers;
-
-[ApiController]
-[Route("api/[controller]")]
-public class StudentsController : ControllerBase
+namespace InternshipPortal.API.Controllers
 {
-    private readonly InternshipPortalContext _context;
-
-    public StudentsController(InternshipPortalContext context)
+    [ApiController]
+    [Route("api/[controller]")]
+    public class StudentsController : ControllerBase
     {
-        _context = context;
-    }
+        private readonly IStudentService _studentService;
 
-    // GET: api/students
-    [HttpGet]
-    public async Task<ActionResult<IEnumerable<Student>>> GetStudents()
-    {
-        return await _context.Students.ToListAsync();
-    }
-
-    // GET: api/students/5
-    [HttpGet("{id}")]
-    public async Task<ActionResult<Student>> GetStudent(int id)
-    {
-        var student = await _context.Students.FindAsync(id);
-
-        if (student == null)
+        public StudentsController(IStudentService studentService)
         {
-            return NotFound();
+            _studentService = studentService;
         }
 
-        return student;
-    }
-
-    // GET: api/students/user/5
-    [HttpGet("user/{userId}")]
-    public async Task<ActionResult<Student>> GetStudentByUserId(int userId)
-    {
-        var student = await _context.Students
-            .FirstOrDefaultAsync(s => s.UserID == userId);
-
-        if (student == null)
+        // GET: api/students
+        [HttpGet]
+        public async Task<IActionResult> GetStudents()
         {
-            return NotFound();
-        }
-
-        return student;
-    }
-
-    // GET: api/students/available
-    [HttpGet("available")]
-    public async Task<ActionResult<IEnumerable<Student>>> GetAvailableStudents()
-    {
-        var students = await _context.Students
-            .Where(s => s.InternshipStatus == 1 && s.HasShownInterest && !s.AssignedCompanyID.HasValue)
-            .ToListAsync();
-        
-        return students;
-    }
-
-    // GET: api/students/available/company/{companyId}
-    [HttpGet("available/company/{companyId}")]
-    public async Task<ActionResult<IEnumerable<Student>>> GetAvailableStudentsByCompany(int companyId)
-    {
-        var students = await _context.Students
-            .Where(s => s.InternshipStatus == 1 
-                && s.HasShownInterest 
-                && !s.AssignedCompanyID.HasValue
-                && s.InterestCompanyID == companyId)
-            .ToListAsync();
-        
-        return students;
-    }
-
-    // POST: api/students
-    [HttpPost]
-    public async Task<ActionResult<Student>> PostStudent(Student student)
-    {
-        // Validate that the UserID exists in the Users table
-        var userExists = await _context.Users.AnyAsync(u => u.UserID == student.UserID);
-        if (!userExists)
-        {
-            return BadRequest(new { message = $"User with ID {student.UserID} does not exist. Cannot create student record." });
-        }
-
-        // Check if a student record already exists for this UserID
-        var existingStudent = await _context.Students
-            .FirstOrDefaultAsync(s => s.UserID == student.UserID);
-        if (existingStudent != null)
-        {
-            return BadRequest(new { message = "A student record already exists for this user. Use PUT to update instead." });
-        }
-
-        _context.Students.Add(student);
-        await _context.SaveChangesAsync();
-
-        return CreatedAtAction(nameof(GetStudent), new { id = student.StudentID }, student);
-    }
-
-    // PUT: api/students/5
-    [HttpPut("{id}")]
-    public async Task<IActionResult> PutStudent(int id, Student student)
-    {
-        if (id != student.StudentID)
-        {
-            return BadRequest();
-        }
-
-        _context.Entry(student).State = EntityState.Modified;
-
-        try
-        {
-            await _context.SaveChangesAsync();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            if (!StudentExists(id))
+            try
             {
-                return NotFound();
+                var students = await _studentService.GetAllStudentsAsync();
+                
+                // Handle null case
+                if (students == null)
+                {
+                    return Ok(new
+                    {
+                        Success = true,
+                        Message = "0 students found",
+                        Data = new List<Student>()
+                    });
+                }
+                
+                var studentsList = students.ToList();
+                return Ok(new
+                {
+                    Success = true,
+                    Message = $"{studentsList.Count} students found",
+                    Data = studentsList
+                });
             }
-            else
+            catch (Exception ex)
             {
-                throw;
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error retrieving students: " + ex.Message,
+                    Data = (object?)null
+                });
             }
         }
 
-        return NoContent();
-    }
-
-    // DELETE: api/students/5
-    [HttpDelete("{id}")]
-    public async Task<IActionResult> DeleteStudent(int id)
-    {
-        var student = await _context.Students.FindAsync(id);
-        if (student == null)
+        // GET: api/students/5
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetStudent(int id)
         {
-            return NotFound();
+            try
+            {
+                var student = await _studentService.GetStudentByIdAsync(id);
+
+                if (student == null)
+                {
+                    return NotFound(new
+                    {
+                        Success = false,
+                        Message = "Student not found",
+                        Data = (object?)null
+                    });
+                }
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Student retrieved successfully",
+                    Data = student
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error retrieving student: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
         }
 
-        _context.Students.Remove(student);
-        await _context.SaveChangesAsync();
+        // GET: api/students/user/5
+        [HttpGet("user/{userId}")]
+        public async Task<IActionResult> GetStudentByUserId(int userId)
+        {
+            try
+            {
+                var student = await _studentService.GetStudentByUserIdAsync(userId);
 
-        return NoContent();
-    }
+                if (student == null)
+                {
+                    return NotFound(new
+                    {
+                        Success = false,
+                        Message = "Student not found",
+                        Data = (object?)null
+                    });
+                }
 
-    private bool StudentExists(int id)
-    {
-        return _context.Students.Any(e => e.StudentID == id);
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Student retrieved successfully",
+                    Data = student
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error retrieving student: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
+
+        // GET: api/students/available
+        [HttpGet("available")]
+        public async Task<IActionResult> GetAvailableStudents()
+        {
+            try
+            {
+                var students = await _studentService.GetAvailableStudentsAsync();
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = $"{students.Count()} available students found",
+                    Data = students
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error retrieving available students: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
+
+        // GET: api/students/available/company/{companyId}
+        [HttpGet("available/company/{companyId}")]
+        public async Task<IActionResult> GetAvailableStudentsByCompany(int companyId)
+        {
+            try
+            {
+                var students = await _studentService.GetAvailableStudentsByCompanyAsync(companyId);
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = $"{students.Count()} available students found for company",
+                    Data = students
+                });
+            }
+            catch (Exception ex)
+            {
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "0 available students found",
+                    Data = new List<Student>()
+                });
+            }
+        }
+
+        // POST: api/students
+        [HttpPost]
+        public async Task<IActionResult> PostStudent([FromBody] Student student)
+        {
+            try
+            {
+                if (student == null)
+                {
+                    return BadRequest(new
+                    {
+                        Success = false,
+                        Message = "Student data is required",
+                        Data = (object?)null
+                    });
+                }
+
+                var createdStudent = await _studentService.CreateStudentAsync(student);
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Student created successfully",
+                    Data = createdStudent
+                });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new
+                {
+                    Success = false,
+                    Message = ex.Message,
+                    Data = (object?)null
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error creating student: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
+
+        // PUT: api/students/5
+        [HttpPut("{id}")]
+        public async Task<IActionResult> PutStudent(int id, [FromBody] Student student)
+        {
+            try
+            {
+                if (id != student.StudentID)
+                {
+                    return BadRequest(new
+                    {
+                        Success = false,
+                        Message = "Student ID mismatch",
+                        Data = (object?)null
+                    });
+                }
+
+                var existingStudent = await _studentService.GetStudentByIdAsync(id);
+                if (existingStudent == null)
+                {
+                    return NotFound(new
+                    {
+                        Success = false,
+                        Message = "Student not found",
+                        Data = (object?)null
+                    });
+                }
+
+                var updatedStudent = await _studentService.UpdateStudentAsync(id, student);
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Student updated successfully",
+                    Data = updatedStudent
+                });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new
+                {
+                    Success = false,
+                    Message = ex.Message,
+                    Data = (object?)null
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error updating student: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
+
+        // DELETE: api/students/5
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> DeleteStudent(int id)
+        {
+            try
+            {
+                var deleted = await _studentService.DeleteStudentAsync(id);
+                if (!deleted)
+                {
+                    return NotFound(new
+                    {
+                        Success = false,
+                        Message = "Student not found",
+                        Data = (object?)null
+                    });
+                }
+
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Student deleted successfully",
+                    Data = (object?)null
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new
+                {
+                    Success = false,
+                    Message = "Error deleting student: " + ex.Message,
+                    Data = (object?)null
+                });
+            }
+        }
     }
 }
-

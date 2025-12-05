@@ -52,8 +52,10 @@ const StudentDashboard = () => {
           if (message.includes('not found') || message.includes('404')) {
             try {
               const all = await apiService.getStudents();
+              // Ensure all is an array
+              const allArray = Array.isArray(all) ? all : (all ? [all] : []);
               // ONLY match by UserID - name matching can match wrong students!
-              const byUserId = all.find(s => {
+              const byUserId = allArray.find(s => {
                 const sUserId = s.userID ?? s.UserID;
                 return sUserId === userId;
               });
